@@ -1,0 +1,29 @@
+[package]
+name = "sp-tts-bot"
+version = "0.1.0"
+edition = "2021"
+description = "Lightweight personal Discord AI-character TTS bot in Rust (South Park / FakeYou + Fish Audio fallback)"
+
+[dependencies]
+async-trait = "0.1"
+bytes = "1.7"
+dotenvy = "0.15"
+poise = "0.6"
+regex = "1.11"
+reqwest = { version = "0.12", default-features = false, features = ["json", "cookies", "rustls-tls"] }
+serde = { version = "1.0", features = ["derive"] }
+serde_json = "1.0"
+serenity = { version = "0.12", default-features = false, features = ["client", "gateway", "rustls_backend", "model", "cache"] }
+songbird = { version = "0.6", features = ["builtin-queue"] }
+symphonia = { version = "0.5", features = ["mp3", "pcm", "wav"] }
+thiserror = "2.0"
+tokio = { version = "1.41", features = ["macros", "rt-multi-thread", "sync", "time", "io-util"] }
+toml = "0.8"
+tracing = "0.1"
+tracing-subscriber = { version = "0.3", features = ["env-filter"] }
+uuid = { version = "1.11", features = ["v4"] }
+
+[profile.release]
+lto = true
+codegen-units = 1
+strip = true

@@ -1,0 +1,155 @@
+# Character registry for sp-tts-bot.
+# Pre-populated with South Park models for both Fish Audio (s2.1-pro-free) and FakeYou.
+# With provider = "auto", the bot uses Fish Audio when FISH_API_KEY is set, or FakeYou otherwise.
+# Add more manually here or via /searchvoice + /addcharacter in Discord.
+
+[characters.cartman]
+display_name = "Eric Cartman"
+franchise = "South Park"
+provider = "auto"
+model_token = "weight_3k28fws0v6r1ke3p0w0vw48gm"
+fish_reference_id = "b4f55643a15944e499defe42964d2ebf"
+
+[characters.cartman_angry]
+display_name = "Eric Cartman (Angry)"
+franchise = "South Park"
+provider = "auto"
+model_token = "weight_h8ebh6fyjyrr1vsjregw6yz8y"
+fish_reference_id = "729d51dffd084b2fb6914e919ae2920f"
+
+[characters.kyle]
+display_name = "Kyle Broflovski"
+franchise = "South Park"
+provider = "auto"
+model_token = "weight_3e6havwwkd14yh294xpks3c9w"
+fish_reference_id = "7fc5c643771f45228a7a9a3ac270b413"
+
+[characters.stan]
+display_name = "Stan Marsh"
+franchise = "South Park"
+provider = "auto"
+model_token = "weight_mzwk46wa46xexmqznqbdj704h"
+fish_reference_id = "e9b25c4b25d948fa816d9f2ef17c198f"
+
+[characters.kenny]
+display_name = "Kenny McCormick"
+franchise = "South Park"
+provider = "auto"
+model_token = "weight_xyz4ep4t7nmg1bwx1q04hczj3"
+fish_reference_id = "97d8bf32f6a94f16b330b3c7a9185387"
+
+[characters.butters]
+display_name = "Butters Stotch"
+franchise = "South Park"
+provider = "auto"
+model_token = "weight_36b7snct3bye9gp6nq88vbexv"
+fish_reference_id = "fde647f3d51247ea94d666b71dee7a5e"
+
+[characters.chef]
+display_name = "Chef"
+franchise = "South Park"
+provider = "auto"
+model_token = "weight_0rrj46ve6jgjdjs2tmtkvzn04"
+fish_reference_id = "a561ca64ceb74fbdb6d6d950f32f150d"
+
+[characters.fiddleford]
+display_name = "Fiddleford McGucket"
+franchise = "Gravity Falls"
+provider = "fish"
+model_token = "54081a76a3c8432e85349dc428eb0e79"
+fish_reference_id = "54081a76a3c8432e85349dc428eb0e79"
+
+[characters.stanley]
+display_name = "Stanley Pines (Grunkle Stan)"
+franchise = "Gravity Falls"
+provider = "auto"
+model_token = "weight_7frv1h9y4t4xeyxtw4xjj1wp1"
+fish_reference_id = "9058f6b556df41e9b09e543333eb4060"
+
+[characters.stanford]
+display_name = "Stanford Pines"
+franchise = "Gravity Falls"
+provider = "fish"
+model_token = "30e1af75c21947a2bb06c8714da1ff52"
+fish_reference_id = "30e1af75c21947a2bb06c8714da1ff52"
+
+[characters.bill]
+display_name = "Bill Cipher"
+franchise = "Gravity Falls"
+provider = "auto"
+model_token = "weight_xy2g1wqyygvmqgytm2bn6m2h7"
+fish_reference_id = "31bb91989cc34a24b37896c11c33eacc"
+
+# --- South Park: Craig's Gang ---
+
+[characters.craig]
+display_name = "Craig Tucker"
+franchise = "South Park"
+provider = "fish"
+model_token = "73df06eda1514d3d9c8d68c5185058dd"
+fish_reference_id = "73df06eda1514d3d9c8d68c5185058dd"
+
+[characters.tweek]
+display_name = "Tweek Tweak"
+franchise = "South Park"
+provider = "fish"
+model_token = "28317785d5ee4ce59ec29c8cac5bd29e"
+fish_reference_id = "28317785d5ee4ce59ec29c8cac5bd29e"
+
+[characters.clyde]
+display_name = "Clyde Donovan"
+franchise = "South Park"
+provider = "fish"
+model_token = "04c84a620c4945f3a05614e4aa5d4ce4"
+fish_reference_id = "04c84a620c4945f3a05614e4aa5d4ce4"
+
+[characters.tolkien]
+display_name = "Tolkien (Token) Black"
+franchise = "South Park"
+provider = "fish"
+model_token = "f81150ad38a04863a62083a44bc01cdb"
+fish_reference_id = "f81150ad38a04863a62083a44bc01cdb"
+
+# --- JoJo's Bizarre Adventure ---
+
+[characters.jotaro]
+display_name = "Jotaro Kujo"
+franchise = "JoJo"
+provider = "fish"
+model_token = "2b1e1bb045a64ad18ff0756c6b3f3591"
+fish_reference_id = "2b1e1bb045a64ad18ff0756c6b3f3591"
+
+[characters.dio]
+display_name = "DIO"
+franchise = "JoJo"
+provider = "fish"
+model_token = "5a8e46f1b94c4351aebb8a66b113cec5"
+fish_reference_id = "5a8e46f1b94c4351aebb8a66b113cec5"
+
+[characters.joseph]
+display_name = "Joseph Joestar"
+franchise = "JoJo"
+provider = "fish"
+model_token = "8b29e8124f434e03b752dffaa153b04b"
+fish_reference_id = "8b29e8124f434e03b752dffaa153b04b"
+
+[characters.giorno]
+display_name = "Giorno Giovanna"
+franchise = "JoJo"
+provider = "fish"
+model_token = "7bfc0a1af9394eb4841fbf0267269599"
+fish_reference_id = "7bfc0a1af9394eb4841fbf0267269599"
+
+[characters.josuke]
+display_name = "Josuke Higashikata"
+franchise = "JoJo"
+provider = "fish"
+model_token = "1dcf3d6b2f6c49ffbd983b3fab5b3b9c"
+fish_reference_id = "1dcf3d6b2f6c49ffbd983b3fab5b3b9c"
+
+[characters.kira]
+display_name = "Yoshikage Kira"
+franchise = "JoJo"
+provider = "fish"
+model_token = "17bee6a7fbdb49a38f3ea8184e28da42"
+fish_reference_id = "17bee6a7fbdb49a38f3ea8184e28da42"

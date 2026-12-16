@@ -1,0 +1,6 @@
+target/
+.git/
+.env
+.cargo/config.toml
+state.json
+Cargo.lock

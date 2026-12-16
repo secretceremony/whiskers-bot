@@ -1,0 +1,21 @@
+# Build artifacts & lockfile
+/target
+Cargo.lock
+
+# Secrets & local machine/runtime state
+.env
+.env.*
+!.env.example
+state.json
+*.key
+*.pem
+
+# Local macOS Cargo/Homebrew linker override & local-only workflow
+.cargo/config.toml
+.github/workflows/
+
+# OS & editor junk
+.DS_Store
+*.swp
+.vscode/
+.idea/
