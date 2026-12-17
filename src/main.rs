@@ -97,6 +97,21 @@ async fn main() {
     let framework = poise::Framework::builder()
         .options(poise::FrameworkOptions {
             commands: all_commands(),
+            prefix_options: poise::PrefixFrameworkOptions {
+                stripped_dynamic_prefix: Some(|_ctx, msg, state| {
+                    Box::pin(async move {
+                        let custom = state.get_guild_prefix(msg.guild_id.map(|g| g.get())).await;
+                        Ok(crate::state::strip_command_prefix(
+                            custom.as_deref(),
+                            &msg.content,
+                        ))
+                    })
+                }),
+                case_insensitive_commands: true,
+                mention_as_prefix: true,
+                ignore_bots: true,
+                ..Default::default()
+            },
             event_handler: |ctx, event, framework, data| {
                 Box::pin(handle_event(ctx, event, framework, data))
             },

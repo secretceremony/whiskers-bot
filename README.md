@@ -4,27 +4,37 @@ Lightweight personal Discord AI-character Text-to-Speech (TTS) bot written in **
 
 ## Features
 - **Low-latency streaming TTS:** Streams **Fish Audio (`s2.1-pro-free`)** WAV/PCM chunks directly into Discord voice channels (`latency=balanced`, `chunk_length=120`) with automatic **FakeYou** fallback.
-- **Pre-loaded character voices (21+ in `characters.toml`):**
-  - *South Park:* Eric Cartman, Eric Cartman (Angry), Kyle Broflovski, Stan Marsh, Kenny McCormick, Butters Stotch, Chef, Craig Tucker, Tweek Tweak, Clyde Donovan, Tolkien Black
-  - *Gravity Falls:* Fiddleford McGucket, Stanley Pines, Stanford Pines, Bill Cipher
-  - *JoJo's Bizarre Adventure:* Jotaro Kujo, DIO, Joseph Joestar, Giorno Giovanna, Josuke Higashikata, Yoshikage Kira
-- **Per-user character & nickname:** Each user picks their own character (`/character`) and spoken TTS nickname (`/setnickname`), announced only when the speaker changes (`"<nick> says, ..."`).
+- **Pre-loaded character voices (67 in `characters.toml` across 7 fandoms):**
+  - *South Park:* Cartman, Kyle, Stan, Kenny, Butters, Chef, Craig, Tweek, Clyde, Tolkien, Randy, Mr. Garrison, Wendy, Jimmy, Timmy, Ike, Pip
+  - *Gravity Falls:* Dipper, Mabel, Stanley, Stanford, Soos, Fiddleford McGucket, Bill Cipher
+  - *JoJo's Bizarre Adventure:* Jotaro, DIO, Joseph, Kakyoin, Polnareff, Josuke, Kira, Giorno, Bruno, Jolyne
+  - *Project SEKAI:* Mafuyu, Minori, Kanade, Ena, Mizuki, Hatsune Miku, Ichika, Kohane, Tsukasa, Emu, Rui
+  - *Devil May Cry:* Vergil, Dante, Nero, V, Lady, Trish
+  - *Danganronpa:* Toko Fukawa, Monokuma, Junko, Makoto, Kyoko, Byakuya, Hajime, Chiaki, Nagito, Kokichi
+  - *Chiikawa:* Chiikawa, Hachiware, Usagi, Momonga, Kurimanju
+- **Slash & prefix commands:** Supports both `/slash` commands and `wk` / `ww` text prefixes (customizable per server via `/setprefix`, e.g. `wk help`, `ww say halo`).
+- **Per-user character & nickname:** Each user picks their own character (`/character`, `/randomchar`) and spoken TTS nickname (`/setnickname`), announced only when the speaker changes (`"<nick> says, ..."`).
 - **Trigger channel & auto-join/leave:** `/setchannel [#channel]` reads messages aloud automatically (start with `//` to chat silently). Automatically joins occupied voice channels (`/autojoin` to toggle) and leaves when everyone exits.
-- **English + Indonesian normalization:** Expands Indonesian chat slang (`yg`, `bgt`, `nggak`, `gw`, `lu`, etc.) and respells Indonesian words phonetically for English-only voice models while keeping English words untouched (`/pronounce`, `/dict`).
+- **English + Indonesian normalization:** Expands Indonesian chat slang (`yg`, `bgt`, `nggak`, `gw`, `lu`, `gacor`, `mabar`, etc.) and respells Indonesian words phonetically for English-only voice models while keeping English words untouched (`/pronounce`, `/dict`).
 - **24/7 Cloud Ready:** Includes `systemd`, Ubuntu setup, trusted-friend SSH access scripts, and `Dockerfile`.
 
 ## Commands
 | Command | Description |
 | :--- | :--- |
+| `/help` (`guide`) | Whiskers cat-girl quick guide, tips, and repo link |
+| `/myinfo` (`whoami`) | Show your current character, nickname, mode, and server settings |
+| `/setprefix <prefix>` | Set or reset the server text prefix (default: `wk` / `ww`) |
 | `/join` / `/leave` | Join or leave your current voice channel |
 | `/autojoin <true\|false>` | Toggle auto-joining when someone is in a voice channel |
 | `/setchannel [#channel]` / `/clearchannel` | Bind or unbind the auto-TTS text channel (`//` prefix ignores messages) |
-| `/setnickname [name]` | Set or reset your spoken TTS nickname |
-| `/character <name>` | Pick your personal character voice (with autocomplete) |
-| `/characters` | List all available characters in `characters.toml` |
+| `/setnickname [name]` (`nick`) | Set or reset your spoken TTS nickname |
+| `/character <name>` (`char`) | Pick your personal character voice (search by name or fandom) |
+| `/characters [fandom]` (`chars`) | List available characters grouped by fandom |
+| `/randomchar` (`random`) | Pick a random character voice |
+| `/preset [key]` (`meme`) | Play an iconic catchphrase clip in VC |
 | `/searchvoice <query>` | Search Fish Audio (live) and FakeYou (cached) voice catalogs |
 | `/addcharacter <key> <name> <token>` | Save a new voice to `characters.toml` without restarting |
-| `/say <text> [character]` | Speak once via slash command |
+| `/say <text>` / `/sayas <char> <text>` | Speak once via command |
 | `/pronounce <auto\|indo\|raw>` | Choose your pronunciation mode |
 | `/dict <word> <phonetic>` | Teach a custom word-to-phonetic override |
 | `/skip` / `/stop` | Skip current audio or clear the queue |

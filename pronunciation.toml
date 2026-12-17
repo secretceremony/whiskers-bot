@@ -5,12 +5,13 @@
 # Common English words that might otherwise look short/ambiguous — kept verbatim.
 english_keep = [
   "bro", "bruh", "dude", "nice", "wait", "lol", "lmao", "omg", "wtf", "btw",
-  "gg", "wp", "afk", "brb", "irl", "idk", "imo", "tbh", "fr", "no", "go",
+  "gg", "wp", "ggwp", "afk", "brb", "irl", "idk", "imo", "tbh", "fr", "no", "go",
   "so", "do", "to", "ok", "okay", "yes", "yeah", "nah", "hey", "hi", "yo",
   "bye", "rip", "sus", "cap", "bet", "lit", "mid", "peak", "goat", "cook",
   "game", "play", "join", "mute", "kick", "ping", "lag", "bug", "fix", "push",
   "pull", "code", "bot", "voice", "chat", "chill", "real", "fake", "good",
-  "bad", "cool", "sad", "mad", "fast", "slow", "hard", "easy", "true", "false"
+  "bad", "cool", "sad", "mad", "fast", "slow", "hard", "easy", "true", "false",
+  "damn", "based", "cringe", "skill", "issue", "ratio", "otw"
 ]
 
 # Indonesian chat abbreviations & slang -> English-friendly phonetic form.
@@ -135,6 +136,31 @@ orang = "oh-rahng"
 org = "oh-rahng"
 temen = "tuh-muhn"
 teman = "tuh-mahn"
+gacor = "gah-chohr"
+njir = "un-jeer"
+bjir = "buh-jeer"
+mabar = "mah-bahr"
+sepuh = "suh-pooh"
+omoo = "oh-moh"
+nyari = "nyah-ree"
+kek = "kehk"
+gitu = "gee-too"
+gini = "gee-nee"
+ngakak = "ngah-kahk"
+gokil = "goh-keel"
+gabut = "gah-boot"
+mager = "mah-guhr"
+otw = "oh-teh-weh"
+ggwp = "jee-jee-weh-peh"
+afk = "ah-ef-kah"
+ak = "ah-koo"
+sy = "sah-yah"
+saya = "sah-yah"
+mati = "mah-tee"
+gwa = "gwah"
+sendiri = "suhn-dee-ree"
+susah = "soo-sah"
+banegt = "bah-ngeut"
 
 # Custom exact overrides (take highest precedence; editable via /dict in Discord).
 [custom_overrides]

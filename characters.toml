@@ -1,7 +1,8 @@
-# Character registry for sp-tts-bot.
-# Pre-populated with South Park models for both Fish Audio (s2.1-pro-free) and FakeYou.
-# With provider = "auto", the bot uses Fish Audio when FISH_API_KEY is set, or FakeYou otherwise.
+# Character registry for Whiskers (sp-tts-bot).
+# With provider = "auto", Whiskers uses Fish Audio (s2.1-pro-free) when FISH_API_KEY is set, or FakeYou otherwise.
 # Add more manually here or via /searchvoice + /addcharacter in Discord.
+
+# --- South Park ---
 
 [characters.cartman]
 display_name = "Eric Cartman"
@@ -52,36 +53,6 @@ provider = "auto"
 model_token = "weight_0rrj46ve6jgjdjs2tmtkvzn04"
 fish_reference_id = "a561ca64ceb74fbdb6d6d950f32f150d"
 
-[characters.fiddleford]
-display_name = "Fiddleford McGucket"
-franchise = "Gravity Falls"
-provider = "fish"
-model_token = "54081a76a3c8432e85349dc428eb0e79"
-fish_reference_id = "54081a76a3c8432e85349dc428eb0e79"
-
-[characters.stanley]
-display_name = "Stanley Pines (Grunkle Stan)"
-franchise = "Gravity Falls"
-provider = "auto"
-model_token = "weight_7frv1h9y4t4xeyxtw4xjj1wp1"
-fish_reference_id = "9058f6b556df41e9b09e543333eb4060"
-
-[characters.stanford]
-display_name = "Stanford Pines"
-franchise = "Gravity Falls"
-provider = "fish"
-model_token = "30e1af75c21947a2bb06c8714da1ff52"
-fish_reference_id = "30e1af75c21947a2bb06c8714da1ff52"
-
-[characters.bill]
-display_name = "Bill Cipher"
-franchise = "Gravity Falls"
-provider = "auto"
-model_token = "weight_xy2g1wqyygvmqgytm2bn6m2h7"
-fish_reference_id = "31bb91989cc34a24b37896c11c33eacc"
-
-# --- South Park: Craig's Gang ---
-
 [characters.craig]
 display_name = "Craig Tucker"
 franchise = "South Park"
@@ -110,6 +81,106 @@ provider = "fish"
 model_token = "f81150ad38a04863a62083a44bc01cdb"
 fish_reference_id = "f81150ad38a04863a62083a44bc01cdb"
 
+[characters.randy]
+display_name = "Randy Marsh"
+franchise = "South Park"
+provider = "fish"
+model_token = "911e3e51013b41e0a003f61ae5b1bed2"
+fish_reference_id = "911e3e51013b41e0a003f61ae5b1bed2"
+
+[characters.garrison]
+display_name = "Mr. Garrison"
+franchise = "South Park"
+provider = "fish"
+model_token = "eb66192212c2430aa7566fee1d56cd1b"
+fish_reference_id = "eb66192212c2430aa7566fee1d56cd1b"
+
+[characters.wendy_sp]
+display_name = "Wendy Testaburger"
+franchise = "South Park"
+provider = "fish"
+model_token = "642d6d0df1bb4145a1e8e1bc7eaa3b49"
+fish_reference_id = "642d6d0df1bb4145a1e8e1bc7eaa3b49"
+
+[characters.jimmy]
+display_name = "Jimmy Valmer"
+franchise = "South Park"
+provider = "fish"
+model_token = "4b751ecb1da34fd783893741ac026641"
+fish_reference_id = "4b751ecb1da34fd783893741ac026641"
+
+[characters.timmy]
+display_name = "Timmy Burch"
+franchise = "South Park"
+provider = "fish"
+model_token = "7c447b4b67324a8dbe308dd8c435c0a0"
+fish_reference_id = "7c447b4b67324a8dbe308dd8c435c0a0"
+
+[characters.ike]
+display_name = "Ike Broflovski"
+franchise = "South Park"
+provider = "fish"
+model_token = "12c737852fc84d13a95b10496335af19"
+fish_reference_id = "12c737852fc84d13a95b10496335af19"
+
+[characters.pip]
+display_name = "Pip Pirrup"
+franchise = "South Park"
+provider = "fish"
+model_token = "6d0833f3392d46a1ac4abee85251e184"
+fish_reference_id = "6d0833f3392d46a1ac4abee85251e184"
+
+# --- Gravity Falls ---
+
+[characters.dipper]
+display_name = "Dipper Pines"
+franchise = "Gravity Falls"
+provider = "fish"
+model_token = "1ab4c28104b24d92b0f7c54bb7c7b42c"
+fish_reference_id = "1ab4c28104b24d92b0f7c54bb7c7b42c"
+
+[characters.mabel]
+display_name = "Mabel Pines"
+franchise = "Gravity Falls"
+provider = "fish"
+model_token = "50d527542a5f4258abdfd3bb68f6ca7d"
+fish_reference_id = "50d527542a5f4258abdfd3bb68f6ca7d"
+
+[characters.stanley]
+display_name = "Stanley Pines (Grunkle Stan)"
+franchise = "Gravity Falls"
+provider = "auto"
+model_token = "weight_7frv1h9y4t4xeyxtw4xjj1wp1"
+fish_reference_id = "9058f6b556df41e9b09e543333eb4060"
+
+[characters.stanford]
+display_name = "Stanford Pines"
+franchise = "Gravity Falls"
+provider = "fish"
+model_token = "30e1af75c21947a2bb06c8714da1ff52"
+fish_reference_id = "30e1af75c21947a2bb06c8714da1ff52"
+
+[characters.soos]
+display_name = "Soos Ramirez"
+franchise = "Gravity Falls"
+provider = "fish"
+model_token = "d632e7bf4ae54dcab55d3e27e21f6067"
+fish_reference_id = "d632e7bf4ae54dcab55d3e27e21f6067"
+
+[characters.fiddleford]
+display_name = "Fiddleford McGucket"
+franchise = "Gravity Falls"
+provider = "fish"
+model_token = "54081a76a3c8432e85349dc428eb0e79"
+fish_reference_id = "54081a76a3c8432e85349dc428eb0e79"
+
+[characters.bill]
+display_name = "Bill Cipher"
+franchise = "Gravity Falls"
+provider = "auto"
+model_token = "weight_xy2g1wqyygvmqgytm2bn6m2h7"
+fish_reference_id = "31bb91989cc34a24b37896c11c33eacc"
+
 # --- JoJo's Bizarre Adventure ---
 
 [characters.jotaro]
@@ -133,12 +204,19 @@ provider = "fish"
 model_token = "8b29e8124f434e03b752dffaa153b04b"
 fish_reference_id = "8b29e8124f434e03b752dffaa153b04b"
 
-[characters.giorno]
-display_name = "Giorno Giovanna"
+[characters.kakyoin]
+display_name = "Noriaki Kakyoin"
 franchise = "JoJo"
 provider = "fish"
-model_token = "7bfc0a1af9394eb4841fbf0267269599"
-fish_reference_id = "7bfc0a1af9394eb4841fbf0267269599"
+model_token = "eca735d37f8a4342b3d8c4eaa2a49d6e"
+fish_reference_id = "eca735d37f8a4342b3d8c4eaa2a49d6e"
+
+[characters.polnareff]
+display_name = "Jean Pierre Polnareff"
+franchise = "JoJo"
+provider = "fish"
+model_token = "1bc4d8864aa24b2a890434220106c6ca"
+fish_reference_id = "1bc4d8864aa24b2a890434220106c6ca"
 
 [characters.josuke]
 display_name = "Josuke Higashikata"
@@ -153,3 +231,256 @@ franchise = "JoJo"
 provider = "fish"
 model_token = "17bee6a7fbdb49a38f3ea8184e28da42"
 fish_reference_id = "17bee6a7fbdb49a38f3ea8184e28da42"
+
+[characters.giorno]
+display_name = "Giorno Giovanna"
+franchise = "JoJo"
+provider = "fish"
+model_token = "7bfc0a1af9394eb4841fbf0267269599"
+fish_reference_id = "7bfc0a1af9394eb4841fbf0267269599"
+
+[characters.bruno]
+display_name = "Bruno Bucciarati"
+franchise = "JoJo"
+provider = "fish"
+model_token = "fee0b5fb91d84982973b9d44bc9663e9"
+fish_reference_id = "fee0b5fb91d84982973b9d44bc9663e9"
+
+[characters.jolyne]
+display_name = "Jolyne Cujoh"
+franchise = "JoJo"
+provider = "fish"
+model_token = "d30c798f50dc4305a33187e58e52199d"
+fish_reference_id = "d30c798f50dc4305a33187e58e52199d"
+
+# --- Project SEKAI ---
+
+[characters.mafuyu]
+display_name = "Mafuyu Asahina"
+franchise = "Project SEKAI"
+provider = "fish"
+model_token = "b031f4f883a94b11b28669714c61384b"
+fish_reference_id = "b031f4f883a94b11b28669714c61384b"
+
+[characters.minori]
+display_name = "Minori Hanasato"
+franchise = "Project SEKAI"
+provider = "fish"
+model_token = "b65c33fb352b40538f79170f6b74270d"
+fish_reference_id = "b65c33fb352b40538f79170f6b74270d"
+
+[characters.kanade]
+display_name = "Kanade Yoisaki"
+franchise = "Project SEKAI"
+provider = "fish"
+model_token = "53f37c368196481e9e76f7548752cfbc"
+fish_reference_id = "53f37c368196481e9e76f7548752cfbc"
+
+[characters.ena]
+display_name = "Ena Shinonome"
+franchise = "Project SEKAI"
+provider = "fish"
+model_token = "914cd6f904c948f191446e8dca967c96"
+fish_reference_id = "914cd6f904c948f191446e8dca967c96"
+
+[characters.mizuki]
+display_name = "Mizuki Akiyama"
+franchise = "Project SEKAI"
+provider = "fish"
+model_token = "f0aecd53ee084b9dacb1661881bac210"
+fish_reference_id = "f0aecd53ee084b9dacb1661881bac210"
+
+[characters.miku]
+display_name = "Hatsune Miku"
+franchise = "Project SEKAI"
+provider = "fish"
+model_token = "6717a74323274cb296ea9a0da654c977"
+fish_reference_id = "6717a74323274cb296ea9a0da654c977"
+
+[characters.ichika]
+display_name = "Ichika Hoshino"
+franchise = "Project SEKAI"
+provider = "fish"
+model_token = "df1ba22e28c74873b8ac0afc45719480"
+fish_reference_id = "df1ba22e28c74873b8ac0afc45719480"
+
+[characters.kohane]
+display_name = "Kohane Azusawa"
+franchise = "Project SEKAI"
+provider = "fish"
+model_token = "d2d3ce3369894491a2e3120a6f2cd722"
+fish_reference_id = "d2d3ce3369894491a2e3120a6f2cd722"
+
+[characters.tsukasa]
+display_name = "Tsukasa Tenma"
+franchise = "Project SEKAI"
+provider = "fish"
+model_token = "22f392e4e69449679a54b49628c0cd68"
+fish_reference_id = "22f392e4e69449679a54b49628c0cd68"
+
+[characters.emu]
+display_name = "Emu Otori"
+franchise = "Project SEKAI"
+provider = "fish"
+model_token = "c6274292c95c4bbba39c18ba3bd3742b"
+fish_reference_id = "c6274292c95c4bbba39c18ba3bd3742b"
+
+[characters.rui]
+display_name = "Rui Kamishiro"
+franchise = "Project SEKAI"
+provider = "fish"
+model_token = "04a0bdd47ff14f08bf19c317d1e7f8f8"
+fish_reference_id = "04a0bdd47ff14f08bf19c317d1e7f8f8"
+
+# --- Devil May Cry ---
+
+[characters.vergil]
+display_name = "Vergil"
+franchise = "Devil May Cry"
+provider = "fish"
+model_token = "327485ad31a24cacaf8e832baee3bacd"
+fish_reference_id = "327485ad31a24cacaf8e832baee3bacd"
+
+[characters.dante]
+display_name = "Dante"
+franchise = "Devil May Cry"
+provider = "fish"
+model_token = "7eb1d02887a04a1d89ccf62fe036e87b"
+fish_reference_id = "7eb1d02887a04a1d89ccf62fe036e87b"
+
+[characters.nero]
+display_name = "Nero"
+franchise = "Devil May Cry"
+provider = "fish"
+model_token = "0ed20f01c7f445b89422502eaabe2054"
+fish_reference_id = "0ed20f01c7f445b89422502eaabe2054"
+
+[characters.v_dmc]
+display_name = "V"
+franchise = "Devil May Cry"
+provider = "fish"
+model_token = "0444c95439284be99b9ddcd57ece9aff"
+fish_reference_id = "0444c95439284be99b9ddcd57ece9aff"
+
+[characters.lady]
+display_name = "Lady"
+franchise = "Devil May Cry"
+provider = "fish"
+model_token = "b1d6f9fd8775439cb19ed1c14f53eab5"
+fish_reference_id = "b1d6f9fd8775439cb19ed1c14f53eab5"
+
+[characters.trish]
+display_name = "Trish"
+franchise = "Devil May Cry"
+provider = "fish"
+model_token = "81133167816741f784bd59575d44a9b4"
+fish_reference_id = "81133167816741f784bd59575d44a9b4"
+
+# --- Danganronpa ---
+
+[characters.toko]
+display_name = "Toko Fukawa"
+franchise = "Danganronpa"
+provider = "fish"
+model_token = "41077da479004b6299f8f536913a954d"
+fish_reference_id = "41077da479004b6299f8f536913a954d"
+
+[characters.monokuma]
+display_name = "Monokuma"
+franchise = "Danganronpa"
+provider = "fish"
+model_token = "70acfdcc9bb04afdb4f3fcd9050960fc"
+fish_reference_id = "70acfdcc9bb04afdb4f3fcd9050960fc"
+
+[characters.junko]
+display_name = "Junko Enoshima"
+franchise = "Danganronpa"
+provider = "fish"
+model_token = "e409a058427d4c77a7eb06fa8cc4fa6d"
+fish_reference_id = "e409a058427d4c77a7eb06fa8cc4fa6d"
+
+[characters.makoto]
+display_name = "Makoto Naegi"
+franchise = "Danganronpa"
+provider = "fish"
+model_token = "6000f1963ede4f03bc1df7c59dcd1217"
+fish_reference_id = "6000f1963ede4f03bc1df7c59dcd1217"
+
+[characters.kyoko]
+display_name = "Kyoko Kirigiri"
+franchise = "Danganronpa"
+provider = "fish"
+model_token = "51dbfa7f664147f6b589028449b0776a"
+fish_reference_id = "51dbfa7f664147f6b589028449b0776a"
+
+[characters.byakuya]
+display_name = "Byakuya Togami"
+franchise = "Danganronpa"
+provider = "fish"
+model_token = "e885cbb01b61420995f0e3fadeab2f98"
+fish_reference_id = "e885cbb01b61420995f0e3fadeab2f98"
+
+[characters.hajime]
+display_name = "Hajime Hinata"
+franchise = "Danganronpa"
+provider = "fish"
+model_token = "3d02376a7eb34cb88934fd08cba99747"
+fish_reference_id = "3d02376a7eb34cb88934fd08cba99747"
+
+[characters.chiaki]
+display_name = "Chiaki Nanami"
+franchise = "Danganronpa"
+provider = "fish"
+model_token = "8f5b0abbfa464c3fab065588dbfd48de"
+fish_reference_id = "8f5b0abbfa464c3fab065588dbfd48de"
+
+[characters.nagito]
+display_name = "Nagito Komaeda"
+franchise = "Danganronpa"
+provider = "fish"
+model_token = "7d0d613a554d43ddb2c7868bfbb01871"
+fish_reference_id = "7d0d613a554d43ddb2c7868bfbb01871"
+
+[characters.kokichi]
+display_name = "Kokichi Oma"
+franchise = "Danganronpa"
+provider = "fish"
+model_token = "f352d3c7182040d5854f4539d1e64598"
+fish_reference_id = "f352d3c7182040d5854f4539d1e64598"
+
+# --- Chiikawa ---
+
+[characters.chiikawa]
+display_name = "Chiikawa"
+franchise = "Chiikawa"
+provider = "fish"
+model_token = "f4d2f013077248ac9ec2ed47d30a35b0"
+fish_reference_id = "f4d2f013077248ac9ec2ed47d30a35b0"
+
+[characters.hachiware]
+display_name = "Hachiware"
+franchise = "Chiikawa"
+provider = "fish"
+model_token = "6216dee407b14f4cb05a93005b49b92a"
+fish_reference_id = "6216dee407b14f4cb05a93005b49b92a"
+
+[characters.usagi]
+display_name = "Usagi"
+franchise = "Chiikawa"
+provider = "fish"
+model_token = "82e181b600754ebd98f4dc2969df2a50"
+fish_reference_id = "82e181b600754ebd98f4dc2969df2a50"
+
+[characters.momonga]
+display_name = "Momonga"
+franchise = "Chiikawa"
+provider = "fish"
+model_token = "3f898bc2f00c4c34a38a1ce757d5a576"
+fish_reference_id = "3f898bc2f00c4c34a38a1ce757d5a576"
+
+[characters.kurimanju]
+display_name = "Kurimanju"
+franchise = "Chiikawa"
+provider = "fish"
+model_token = "ce314e0917804ed7915394479a7a340c"
+fish_reference_id = "ce314e0917804ed7915394479a7a340c"

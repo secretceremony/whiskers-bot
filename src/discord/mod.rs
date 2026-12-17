@@ -1,3 +1,5 @@
+// `poise::command` emits an unreachable-code lint inside `_parse_prefix` for `#[rest]` args.
+#[allow(unreachable_code)]
 pub mod commands;
 pub mod events;
 pub mod voice;

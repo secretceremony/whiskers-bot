@@ -5,7 +5,7 @@ use poise::serenity_prelude::{self as serenity, ChannelId, FullEvent, Guild, Use
 
 use crate::discord::voice::{join_vc, leave_vc, speak_in_guild, SpeakRequest};
 use crate::discord::Error;
-use crate::state::AppState;
+use crate::state::{strip_command_prefix, AppState};
 
 /// Central Serenity event handler for trigger-channel TTS, auto-join, and auto-leave on empty VC.
 pub async fn handle_event(
@@ -98,9 +98,19 @@ async fn on_message(ctx: &serenity::Context, state: &Arc<AppState>, msg: &sereni
         return;
     }
 
-    // Respect silent prefix early before auto-joining or consuming cooldown.
+    // Respect silent prefix and bot command prefixes early before auto-joining or consuming cooldown.
     let trimmed = msg.content.trim();
     if trimmed.is_empty() || trimmed.starts_with("//") {
+        return;
+    }
+
+    let custom_prefix = state.get_guild_prefix(Some(guild_id.get())).await;
+    if strip_command_prefix(custom_prefix.as_deref(), trimmed).is_some() {
+        return;
+    }
+
+    let bot_id = ctx.cache.current_user().id.get();
+    if trimmed.starts_with(&format!("<@{bot_id}>")) || trimmed.starts_with(&format!("<@!{bot_id}>")) {
         return;
     }
 

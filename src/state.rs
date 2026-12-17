@@ -10,6 +10,8 @@ use crate::config::{BotEnvConfig, CharactersConfig, PronunciationConfig};
 use crate::text::pronounce::PronounceMode;
 use crate::tts::{TtsRouter, VoiceInfo};
 
+const DEFAULT_PREFIXES: &[&str] = &["wk", "ww"];
+
 #[derive(Debug, Clone, Serialize, Deserialize, Default)]
 pub struct PersistedState {
     /// Guild ID -> bound text channel ID for automatic TTS.
@@ -30,6 +32,9 @@ pub struct PersistedState {
     /// Guild ID -> whether Whiskers automatically joins a VC when someone is inside (defaults to true).
     #[serde(default)]
     pub auto_join: HashMap<u64, bool>,
+    /// Guild ID -> custom command prefix (if None, accepts default `wk` and `ww`).
+    #[serde(default)]
+    pub guild_prefixes: HashMap<u64, String>,
 }
 
 /// Shared application state accessible from both Poise commands and Serenity events.
@@ -73,6 +78,17 @@ impl AppState {
             .get(&guild_id)
             .copied()
             .unwrap_or(true)
+    }
+
+    /// Return the custom guild prefix if set (None means default `wk` and `ww`).
+    pub async fn get_guild_prefix(&self, guild_id: Option<u64>) -> Option<String> {
+        let gid = guild_id?;
+        self.persisted
+            .read()
+            .await
+            .guild_prefixes
+            .get(&gid)
+            .cloned()
     }
 
     /// Resolve a user's spoken TTS nickname, falling back to their Discord display name.
@@ -147,5 +163,82 @@ impl AppState {
                     .next()
                     .map(|(k, v)| (k.clone(), v.clone()))
             })
+    }
+}
+
+/// Strip a command prefix (`wk`, `ww`, or custom guild prefix) from `content`.
+/// Alphanumeric prefixes require whitespace or `!` after them so words like `wkwk` are not matched.
+pub fn strip_command_prefix<'a>(
+    custom_prefix: Option<&str>,
+    content: &'a str,
+) -> Option<(&'a str, &'a str)> {
+    let candidates: Vec<&str> = match custom_prefix {
+        Some(p) if !p.is_empty() => vec![p],
+        _ => DEFAULT_PREFIXES.to_vec(),
+    };
+
+    for prefix in candidates {
+        if content.len() < prefix.len() || !content.is_char_boundary(prefix.len()) {
+            continue;
+        }
+        if !content[..prefix.len()].eq_ignore_ascii_case(prefix) {
+            continue;
+        }
+
+        let after_prefix = &content[prefix.len()..];
+        let ends_alnum = prefix
+            .chars()
+            .last()
+            .is_some_and(|c| c.is_ascii_alphanumeric());
+
+        let rest = if ends_alnum {
+            if let Some(after_bang) = after_prefix.strip_prefix('!') {
+                after_bang.trim_start()
+            } else if after_prefix.starts_with(char::is_whitespace) {
+                after_prefix.trim_start()
+            } else {
+                continue;
+            }
+        } else {
+            after_prefix.trim_start()
+        };
+
+        if rest.is_empty() {
+            continue;
+        }
+
+        let split_idx = content.len() - rest.len();
+        return Some(content.split_at(split_idx));
+    }
+
+    None
+}
+
+#[cfg(test)]
+mod tests {
+    use super::strip_command_prefix;
+
+    #[test]
+    fn default_prefixes_match_with_boundary_and_ignore_wkwk() {
+        assert_eq!(strip_command_prefix(None, "wk help"), Some(("wk ", "help")));
+        assert_eq!(
+            strip_command_prefix(None, "WW say halo"),
+            Some(("WW ", "say halo"))
+        );
+        assert_eq!(
+            strip_command_prefix(None, "wk!join"),
+            Some(("wk!", "join"))
+        );
+        assert_eq!(strip_command_prefix(None, "wkwk ngakak"), None);
+        assert_eq!(strip_command_prefix(None, "wk"), None);
+    }
+
+    #[test]
+    fn custom_symbol_prefix_matches_directly() {
+        assert_eq!(
+            strip_command_prefix(Some("!"), "!say hi"),
+            Some(("!", "say hi"))
+        );
+        assert_eq!(strip_command_prefix(Some("!"), "wk help"), None);
     }
 }

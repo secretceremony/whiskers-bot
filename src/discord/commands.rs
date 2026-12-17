@@ -1,4 +1,5 @@
-use std::collections::HashMap;
+use std::collections::{BTreeMap, HashMap};
+use std::time::{SystemTime, UNIX_EPOCH};
 
 use poise::serenity_prelude::{self as serenity, ChannelId};
 
@@ -6,6 +7,73 @@ use crate::config::{save_toml, CharacterEntry};
 use crate::discord::voice::{join_vc, leave_vc, speak_in_guild, SpeakRequest};
 use crate::discord::{Context, Error};
 use crate::text::pronounce::PronounceMode;
+
+const REPO_URL: &str = "https://github.com/secretceremony/whiskers-bot";
+const DISCORD_SAFE_MSG_LEN: usize = 1900;
+
+struct PresetLine {
+    key: &'static str,
+    character: &'static str,
+    line: &'static str,
+}
+
+const PRESETS: &[PresetLine] = &[
+    PresetLine {
+        key: "authoritah",
+        character: "cartman",
+        line: "Respect my authoritah!",
+    },
+    PresetLine {
+        key: "omg_kenny",
+        character: "stan",
+        line: "Oh my God, they killed Kenny!",
+    },
+    PresetLine {
+        key: "bastards",
+        character: "kyle",
+        line: "You bastards!",
+    },
+    PresetLine {
+        key: "storm",
+        character: "vergil",
+        line: "I am the storm that is approaching!",
+    },
+    PresetLine {
+        key: "jackpot",
+        character: "dante",
+        line: "Jackpot!",
+    },
+    PresetLine {
+        key: "yare",
+        character: "jotaro",
+        line: "Yare yare daze.",
+    },
+    PresetLine {
+        key: "kono_dio",
+        character: "dio",
+        line: "Kono Dio da!",
+    },
+    PresetLine {
+        key: "upupupu",
+        character: "monokuma",
+        line: "Upupupu! It's punishment time!",
+    },
+    PresetLine {
+        key: "cipher",
+        character: "bill",
+        line: "Remember! Reality is an illusion, the universe is a hologram, buy gold, bye!",
+    },
+    PresetLine {
+        key: "wonderhoy",
+        character: "emu",
+        line: "Wonderhoy!",
+    },
+    PresetLine {
+        key: "yaha",
+        character: "usagi",
+        line: "Una! Yaha!",
+    },
+];
 
 async fn autocomplete_character<'a>(
     ctx: Context<'a>,
@@ -19,6 +87,7 @@ async fn autocomplete_character<'a>(
         .filter(|(key, entry)| {
             key.to_ascii_lowercase().contains(&query)
                 || entry.display_name.to_ascii_lowercase().contains(&query)
+                || entry.franchise.to_ascii_lowercase().contains(&query)
         })
         .take(25)
         .map(|(key, entry)| {
@@ -31,10 +100,183 @@ async fn autocomplete_character<'a>(
         .into_iter()
 }
 
+async fn autocomplete_franchise<'a>(
+    ctx: Context<'a>,
+    partial: &'a str,
+) -> impl Iterator<Item = serenity::AutocompleteChoice> + 'a {
+    let query = partial.to_ascii_lowercase();
+    let chars = ctx.data().characters.read().await;
+    let mut franchises: Vec<String> = chars
+        .characters
+        .values()
+        .map(|c| c.franchise.clone())
+        .collect();
+    franchises.sort();
+    franchises.dedup();
+    franchises
+        .into_iter()
+        .filter(|f| f.to_ascii_lowercase().contains(&query))
+        .take(25)
+        .map(|f| serenity::AutocompleteChoice::new(f.clone(), f))
+        .collect::<Vec<_>>()
+        .into_iter()
+}
+
+async fn autocomplete_preset<'a>(
+    _ctx: Context<'a>,
+    partial: &'a str,
+) -> impl Iterator<Item = serenity::AutocompleteChoice> + 'a {
+    let query = partial.to_ascii_lowercase();
+    PRESETS
+        .iter()
+        .filter(|p| {
+            p.key.contains(&query)
+                || p.character.contains(&query)
+                || p.line.to_ascii_lowercase().contains(&query)
+        })
+        .take(25)
+        .map(|p| {
+            serenity::AutocompleteChoice::new(
+                format!("{} [{}] — {}", p.key, p.character, p.line),
+                p.key,
+            )
+        })
+        .collect::<Vec<_>>()
+        .into_iter()
+}
+
+fn build_help_text(prefix_hint: &str) -> String {
+    format!(
+        "**Nyahello~! I'm Whiskers, your AI-character TTS catgirl~** :cat:\n\
+        Use `/slash` commands or `{prefix_hint}` prefix (e.g. `wk help`, `ww say halo`)!\n\n\
+        **Quick Start (3 steps):**\n\
+        1. Hop into a voice channel (I auto-join, or use `/join`).\n\
+        2. Pick your voice with `/character` (type a fandom like `sekai`, `dmc`, `dangan`, `chiikawa`, `jojo`, `gravity`, `south park`).\n\
+        3. Type in the trigger channel! Start with `//` to whisper silently without TTS.\n\n\
+        **Voice & Character Commands:**\n\
+        • `/character <name>` (`char`) • `/characters [fandom]` (`chars`) • `/randomchar` (`random`)\n\
+        • `/setnickname [name]` (`nick`) — short name Whiskers announces for you\n\
+        • `/say <text>` — speak once • `/sayas <char> <text>` — one-off voice • `/preset [key]` — catchphrases\n\
+        • `/searchvoice <query>` & `/addcharacter` — add any Fish Audio / FakeYou voice live!\n\
+        • `/skip` • `/stop` • `/myinfo` (`whoami`)\n\n\
+        **Setup & Indo/EN Pronunciation:**\n\
+        • `/join` • `/leave` • `/autojoin <true|false>` • `/setchannel` • `/clearchannel` • `/setprefix <prefix>`\n\
+        • `/pronounce <auto|indo|raw>` • `/dict <word> <phonetic>`\n\n\
+        **Pro Tips:**\n\
+        • Add Fish Audio emotion cues right in chat: `(laughing)`, `(angry)`, `(whispering)`, `(sighing)`!\n\
+        • Open-source repo: {REPO_URL}"
+    )
+}
+
+/// Show Whiskers' quick guide, commands, tips, and GitHub repo link.
+#[poise::command(slash_command, prefix_command, aliases("guide"))]
+pub async fn help(ctx: Context<'_>) -> Result<(), Error> {
+    let custom_prefix = ctx
+        .data()
+        .get_guild_prefix(ctx.guild_id().map(|g| g.get()))
+        .await;
+    let prefix_hint = match custom_prefix {
+        Some(p) => format!("`{p}`"),
+        None => "`wk` / `ww`".to_string(),
+    };
+    ctx.say(build_help_text(&prefix_hint)).await?;
+    Ok(())
+}
+
+/// Show your current TTS character, nickname, pronunciation mode, and server settings.
+#[poise::command(slash_command, prefix_command, aliases("whoami"))]
+pub async fn myinfo(ctx: Context<'_>) -> Result<(), Error> {
+    ctx.defer_ephemeral().await?;
+    let user_id = ctx.author().id.get();
+    let guild_id = ctx.guild_id().map(|g| g.get());
+    let fallback_name = ctx
+        .author()
+        .global_name
+        .as_deref()
+        .unwrap_or(&ctx.author().name);
+
+    let nick = ctx.data().resolve_nickname(user_id, fallback_name).await;
+    let char_info = ctx
+        .data()
+        .resolve_character(guild_id, user_id, None)
+        .await
+        .map(|(k, e)| format!("**{}** (`{k}`, {})", e.display_name, e.franchise))
+        .unwrap_or_else(|| "None".to_string());
+
+    let (mode, trigger_ch, auto_join, prefix) = {
+        let persisted = ctx.data().persisted.read().await;
+        let mode = persisted
+            .user_pronounce_modes
+            .get(&user_id)
+            .copied()
+            .unwrap_or(PronounceMode::Auto);
+        let trigger = guild_id
+            .and_then(|g| persisted.trigger_channels.get(&g).copied())
+            .map(|c| format!("<#{c}>"))
+            .unwrap_or_else(|| "Not set (`/setchannel`)".to_string());
+        let aj = guild_id
+            .and_then(|g| persisted.auto_join.get(&g).copied())
+            .unwrap_or(true);
+        let px = guild_id
+            .and_then(|g| persisted.guild_prefixes.get(&g).cloned())
+            .unwrap_or_else(|| "wk / ww (default)".to_string());
+        (mode, trigger, aj, px)
+    };
+
+    ctx.say(format!(
+        "**Whiskers Card for {fallback_name} (nya~):**\n\
+        • **Character:** {char_info}\n\
+        • **TTS Nickname:** `{nick}`\n\
+        • **Pronunciation:** `{mode}`\n\
+        • **Trigger Channel:** {trigger_ch}\n\
+        • **Auto-Join VC:** `{auto_join}` • **Prefix:** `{prefix}`"
+    ))
+    .await?;
+    Ok(())
+}
+
+/// Set or reset the server's text command prefix (default accepts both `wk` and `ww`).
+#[poise::command(slash_command, prefix_command, guild_only, aliases("prefix"))]
+pub async fn setprefix(
+    ctx: Context<'_>,
+    #[description = "New prefix (e.g. wk, ww, !, or 'default' to reset)"] prefix: String,
+) -> Result<(), Error> {
+    ctx.defer().await?;
+    let guild_id = ctx.guild_id().ok_or("Must be used in a server")?.get();
+    let cleaned = prefix.trim();
+    if cleaned.is_empty() || cleaned.eq_ignore_ascii_case("default") || cleaned.eq_ignore_ascii_case("reset") {
+        {
+            let mut persisted = ctx.data().persisted.write().await;
+            persisted.guild_prefixes.remove(&guild_id);
+        }
+        ctx.data().save_persisted().await;
+        ctx.say("Purr~ Reset prefix back to default **`wk`** & **`ww`**, nya~!")
+            .await?;
+        return Ok(());
+    }
+
+    if cleaned.chars().count() > 8 || cleaned.contains(char::is_whitespace) {
+        ctx.say("Nya! Keep the prefix up to 8 characters with no spaces~")
+            .await?;
+        return Ok(());
+    }
+
+    let stored = cleaned.to_string();
+    {
+        let mut persisted = ctx.data().persisted.write().await;
+        persisted.guild_prefixes.insert(guild_id, stored.clone());
+    }
+    ctx.data().save_persisted().await;
+    ctx.say(format!(
+        "Purr~! Server prefix is now **`{stored}`**, nya~! (Slash commands `/` still work too~)"
+    ))
+    .await?;
+    Ok(())
+}
+
 /// Join your current voice channel.
-#[poise::command(slash_command, guild_only)]
+#[poise::command(slash_command, prefix_command, guild_only)]
 pub async fn join(ctx: Context<'_>) -> Result<(), Error> {
-    // Defer immediately so Discord's 3-second interaction window never expires during VC handshake.
     ctx.defer().await?;
 
     let guild_id = ctx.guild_id().ok_or("Must be used in a server")?;
@@ -70,7 +312,7 @@ pub async fn join(ctx: Context<'_>) -> Result<(), Error> {
 }
 
 /// Leave the current voice channel.
-#[poise::command(slash_command, guild_only)]
+#[poise::command(slash_command, prefix_command, guild_only)]
 pub async fn leave(ctx: Context<'_>) -> Result<(), Error> {
     ctx.defer().await?;
     let guild_id = ctx.guild_id().ok_or("Must be used in a server")?;
@@ -86,10 +328,12 @@ pub async fn leave(ctx: Context<'_>) -> Result<(), Error> {
 }
 
 /// Set or clear your personal spoken TTS nickname (instead of your long Discord username).
-#[poise::command(slash_command, guild_only)]
+#[poise::command(slash_command, prefix_command, guild_only, aliases("nick"))]
 pub async fn setnickname(
     ctx: Context<'_>,
-    #[description = "Short nickname for TTS to say (leave empty to reset)"] name: Option<String>,
+    #[description = "Short nickname for TTS to say (leave empty to reset)"]
+    #[rest]
+    name: Option<String>,
 ) -> Result<(), Error> {
     ctx.defer().await?;
     let user_id = ctx.author().id.get();
@@ -114,7 +358,7 @@ pub async fn setnickname(
 }
 
 /// Bind a text channel so normal messages sent there are spoken in VC (use // to chat silently).
-#[poise::command(slash_command, guild_only)]
+#[poise::command(slash_command, prefix_command, guild_only)]
 pub async fn setchannel(
     ctx: Context<'_>,
     #[description = "Text channel that triggers TTS (defaults to current channel)"]
@@ -138,7 +382,7 @@ pub async fn setchannel(
 }
 
 /// Unbind the trigger channel for this server.
-#[poise::command(slash_command, guild_only)]
+#[poise::command(slash_command, prefix_command, guild_only)]
 pub async fn clearchannel(ctx: Context<'_>) -> Result<(), Error> {
     ctx.defer().await?;
     let guild_id = ctx.guild_id().ok_or("Must be used in a server")?.get();
@@ -157,21 +401,33 @@ pub async fn clearchannel(ctx: Context<'_>) -> Result<(), Error> {
     Ok(())
 }
 
-/// Pick your personal AI character voice (South Park + any custom added voices).
-#[poise::command(slash_command, guild_only)]
+/// Pick your personal AI character voice (filter by name or fandom in autocomplete).
+#[poise::command(slash_command, prefix_command, guild_only, aliases("char"))]
 pub async fn character(
     ctx: Context<'_>,
-    #[description = "Character to speak as"]
+    #[description = "Character key or fandom search"]
     #[autocomplete = "autocomplete_character"]
     name: String,
 ) -> Result<(), Error> {
     ctx.defer().await?;
-    let entry = {
+    let lookup = name.trim().to_ascii_lowercase();
+    let resolved = {
         let chars = ctx.data().characters.read().await;
-        chars.characters.get(&name).cloned()
+        chars
+            .characters
+            .get(&lookup)
+            .cloned()
+            .map(|e| (lookup.clone(), e))
+            .or_else(|| {
+                chars
+                    .characters
+                    .iter()
+                    .find(|(_, e)| e.display_name.eq_ignore_ascii_case(&lookup))
+                    .map(|(k, e)| (k.clone(), e.clone()))
+            })
     };
 
-    let Some(entry) = entry else {
+    let Some((resolved_key, entry)) = resolved else {
         ctx.say(format!(
             "Mrow? I don't know `{name}` yet, nya! Check `/characters` to see who I can purr-tend to be~"
         ))
@@ -183,50 +439,203 @@ pub async fn character(
         let mut persisted = ctx.data().persisted.write().await;
         persisted
             .user_characters
-            .insert(ctx.author().id.get(), name.clone());
+            .insert(ctx.author().id.get(), resolved_key.clone());
     }
     ctx.data().save_persisted().await;
 
     ctx.say(format!(
-        "Purrfect~! You're speaking as **{}** (`{name}`) now, nya~",
-        entry.display_name
+        "Purrfect~! You're speaking as **{}** (`{resolved_key}`, *{}*) now, nya~",
+        entry.display_name, entry.franchise
     ))
     .await?;
     Ok(())
 }
 
-/// List all characters currently available in characters.toml.
-#[poise::command(slash_command)]
-pub async fn characters(ctx: Context<'_>) -> Result<(), Error> {
-    let lines = {
+/// Pick a random character voice from Whiskers' voice box!
+#[poise::command(slash_command, prefix_command, guild_only, aliases("random"))]
+pub async fn randomchar(ctx: Context<'_>) -> Result<(), Error> {
+    ctx.defer().await?;
+    let picked = {
         let chars = ctx.data().characters.read().await;
-        chars
-            .characters
-            .iter()
-            .map(|(key, entry)| {
-                format!("• `{key}` — **{}** ({})", entry.display_name, entry.franchise)
-            })
-            .collect::<Vec<_>>()
+        let keys: Vec<(&String, &CharacterEntry)> = chars.characters.iter().collect();
+        if keys.is_empty() {
+            None
+        } else {
+            let nanos = SystemTime::now()
+                .duration_since(UNIX_EPOCH)
+                .map(|d| d.subsec_nanos() as usize)
+                .unwrap_or(0);
+            let idx = (nanos ^ (ctx.author().id.get() as usize)) % keys.len();
+            let (k, e) = keys[idx];
+            Some((k.clone(), e.clone()))
+        }
     };
 
-    if lines.is_empty() {
-        ctx.say("Nya... `characters.toml` is totally empty right now~")
+    let Some((key, entry)) = picked else {
+        ctx.say("Nya... `characters.toml` is empty right now~").await?;
+        return Ok(());
+    };
+
+    {
+        let mut persisted = ctx.data().persisted.write().await;
+        persisted
+            .user_characters
+            .insert(ctx.author().id.get(), key.clone());
+    }
+    ctx.data().save_persisted().await;
+
+    ctx.say(format!(
+        "*rolls dice across the floor* Nya~! Fate picked **{}** (`{key}`, *{}*) for you!",
+        entry.display_name, entry.franchise
+    ))
+    .await?;
+    Ok(())
+}
+
+/// List available characters grouped by fandom (optionally filter by fandom).
+#[poise::command(slash_command, prefix_command, aliases("chars"))]
+pub async fn characters(
+    ctx: Context<'_>,
+    #[description = "Optional fandom filter (e.g. South Park, Project SEKAI, Danganronpa)"]
+    #[autocomplete = "autocomplete_franchise"]
+    #[rest]
+    franchise: Option<String>,
+) -> Result<(), Error> {
+    let filter = franchise
+        .map(|f| f.trim().to_ascii_lowercase())
+        .filter(|f| !f.is_empty());
+
+    let grouped: BTreeMap<String, Vec<String>> = {
+        let chars = ctx.data().characters.read().await;
+        let mut map: BTreeMap<String, Vec<String>> = BTreeMap::new();
+        for (key, entry) in &chars.characters {
+            if let Some(f) = &filter {
+                if !entry.franchise.to_ascii_lowercase().contains(f) {
+                    continue;
+                }
+            }
+            map.entry(entry.franchise.clone())
+                .or_default()
+                .push(format!("`{key}` ({})", entry.display_name));
+        }
+        map
+    };
+
+    if grouped.is_empty() {
+        ctx.say("Mrow? No characters matched that filter in `characters.toml`~")
             .await?;
-    } else {
+        return Ok(());
+    }
+
+    let mut sections = Vec::new();
+    for (fandom, items) in &grouped {
+        sections.push(format!("**{fandom}** ({}):\n{}", items.len(), items.join(" • ")));
+    }
+
+    let mut current = String::from("**Whiskers' Voice Box (nya~):**\n");
+    let mut chunks = Vec::new();
+    for section in sections {
+        if current.len() + section.len() + 2 > DISCORD_SAFE_MSG_LEN {
+            chunks.push(current);
+            current = String::new();
+        }
+        if !current.is_empty() {
+            current.push_str("\n\n");
+        }
+        current.push_str(&section);
+    }
+    if !current.is_empty() {
+        chunks.push(current);
+    }
+
+    for chunk in chunks {
+        ctx.say(chunk).await?;
+    }
+    Ok(())
+}
+
+/// Play a quick iconic catchphrase in VC (or list presets if omitted).
+#[poise::command(slash_command, prefix_command, guild_only, aliases("meme", "catchphrase"))]
+pub async fn preset(
+    ctx: Context<'_>,
+    #[description = "Catchphrase preset key"]
+    #[autocomplete = "autocomplete_preset"]
+    key: Option<String>,
+) -> Result<(), Error> {
+    let Some(raw_key) = key.map(|k| k.trim().to_ascii_lowercase()).filter(|k| !k.is_empty()) else {
+        let list = PRESETS
+            .iter()
+            .map(|p| format!("• `{}` (`{}`) — *\"{}\"*", p.key, p.character, p.line))
+            .collect::<Vec<_>>()
+            .join("\n");
+        ctx.say(format!("**Whiskers' Soundboard Presets (nya~):**\n{list}"))
+            .await?;
+        return Ok(());
+    };
+
+    let Some(found) = PRESETS.iter().find(|p| p.key == raw_key) else {
         ctx.say(format!(
-            "**Whiskers' Voice Box (nya~):**\n{}",
-            lines.join("\n")
+            "Nya? Unknown preset `{raw_key}`~ Run `/preset` without arguments to see the list!"
         ))
         .await?;
+        return Ok(());
+    };
+
+    let guild_id = ctx.guild_id().ok_or("Must be used in a server")?;
+    let user_id = ctx.author().id.get();
+
+    if let Err(wait_secs) = ctx.data().check_and_stamp_cooldown(user_id).await {
+        ctx.say(format!(
+            "Whoa, slow down kitty~! Wait {wait_secs}s before making me talk again, nya~"
+        ))
+        .await?;
+        return Ok(());
+    }
+
+    ctx.defer_ephemeral().await?;
+    let fallback_name = ctx
+        .author()
+        .global_name
+        .as_deref()
+        .unwrap_or(&ctx.author().name);
+
+    match speak_in_guild(
+        ctx.serenity_context(),
+        ctx.data(),
+        SpeakRequest {
+            guild_id,
+            user_id,
+            fallback_display_name: fallback_name,
+            raw_text: found.line,
+            mention_names: &HashMap::new(),
+            character_override: Some(found.character),
+            announce_speaker_if_changed: false,
+        },
+    )
+    .await
+    {
+        Ok(backend) => {
+            ctx.say(format!(
+                "Purr~ Played `{}` as `{}` via `{backend}`, nya~!",
+                found.key, found.character
+            ))
+            .await?;
+        }
+        Err(err) => {
+            ctx.say(format!("Mrow... couldn't play preset, nya: {err}"))
+                .await?;
+        }
     }
     Ok(())
 }
 
 /// Search Fish Audio (live) and FakeYou (cached) voice catalogs to add new characters.
-#[poise::command(slash_command)]
+#[poise::command(slash_command, prefix_command)]
 pub async fn searchvoice(
     ctx: Context<'_>,
-    #[description = "Search query (e.g. deku, spongebob, randy)"] query: String,
+    #[description = "Search query (e.g. deku, spongebob, randy)"]
+    #[rest]
+    query: String,
 ) -> Result<(), Error> {
     ctx.defer_ephemeral().await?;
     let trimmed = query.trim();
@@ -277,7 +686,7 @@ pub async fn searchvoice(
 }
 
 /// Add a new character from Fish Audio or FakeYou into characters.toml without restarting.
-#[poise::command(slash_command, guild_only)]
+#[poise::command(slash_command, prefix_command, guild_only)]
 pub async fn addcharacter(
     ctx: Context<'_>,
     #[description = "Short key (e.g. deku, randy)"] key: String,
@@ -328,13 +737,34 @@ pub async fn addcharacter(
     Ok(())
 }
 
-/// Speak a line once in VC using your active character (or an override).
-#[poise::command(slash_command, guild_only)]
+/// Speak a line once in VC using your active character.
+#[poise::command(slash_command, prefix_command, guild_only)]
 pub async fn say(
     ctx: Context<'_>,
-    #[description = "Text to speak (supports English + Indonesian)"] text: String,
-    #[description = "Optional one-off character override"]
+    #[description = "Text to speak (supports English + Indonesian)"]
+    #[rest]
+    text: String,
+) -> Result<(), Error> {
+    speak_command_inner(ctx, text, None).await
+}
+
+/// Speak a one-off line in VC as a specific character without changing your default.
+#[poise::command(slash_command, prefix_command, guild_only)]
+pub async fn sayas(
+    ctx: Context<'_>,
+    #[description = "Character to speak as"]
     #[autocomplete = "autocomplete_character"]
+    character: String,
+    #[description = "Text to speak (supports English + Indonesian)"]
+    #[rest]
+    text: String,
+) -> Result<(), Error> {
+    speak_command_inner(ctx, text, Some(character)).await
+}
+
+async fn speak_command_inner(
+    ctx: Context<'_>,
+    text: String,
     character: Option<String>,
 ) -> Result<(), Error> {
     let guild_id = ctx.guild_id().ok_or("Must be used in a server")?;
@@ -385,7 +815,7 @@ pub async fn say(
 }
 
 /// Set your pronunciation normalization mode: auto (EN+ID), indo, or raw.
-#[poise::command(slash_command)]
+#[poise::command(slash_command, prefix_command)]
 pub async fn pronounce(
     ctx: Context<'_>,
     #[description = "auto | indo | raw"] mode: String,
@@ -418,11 +848,13 @@ pub async fn pronounce(
 }
 
 /// Teach the pronunciation dictionary a custom word -> phonetic spelling.
-#[poise::command(slash_command)]
+#[poise::command(slash_command, prefix_command)]
 pub async fn dict(
     ctx: Context<'_>,
     #[description = "Word as typed (e.g. anjir)"] word: String,
-    #[description = "Phonetic spelling (e.g. ahn-jeer)"] phonetic: String,
+    #[description = "Phonetic spelling (e.g. ahn-jeer)"]
+    #[rest]
+    phonetic: String,
 ) -> Result<(), Error> {
     ctx.defer().await?;
     let key = word.trim().to_ascii_lowercase();
@@ -447,7 +879,7 @@ pub async fn dict(
 }
 
 /// Skip the currently playing TTS clip.
-#[poise::command(slash_command, guild_only)]
+#[poise::command(slash_command, prefix_command, guild_only)]
 pub async fn skip(ctx: Context<'_>) -> Result<(), Error> {
     ctx.defer().await?;
     let guild_id = ctx.guild_id().ok_or("Must be used in a server")?;
@@ -468,7 +900,7 @@ pub async fn skip(ctx: Context<'_>) -> Result<(), Error> {
 }
 
 /// Stop playback and clear the TTS queue.
-#[poise::command(slash_command, guild_only)]
+#[poise::command(slash_command, prefix_command, guild_only)]
 pub async fn stop(ctx: Context<'_>) -> Result<(), Error> {
     ctx.defer().await?;
     let guild_id = ctx.guild_id().ok_or("Must be used in a server")?;
@@ -491,7 +923,7 @@ pub async fn stop(ctx: Context<'_>) -> Result<(), Error> {
 }
 
 /// Toggle whether Whiskers automatically joins a voice channel when someone is inside.
-#[poise::command(slash_command, guild_only)]
+#[poise::command(slash_command, prefix_command, guild_only)]
 pub async fn autojoin(
     ctx: Context<'_>,
     #[description = "true to auto-join when someone enters VC, false for manual /join only"]
@@ -517,6 +949,9 @@ pub async fn autojoin(
 
 pub fn all_commands() -> Vec<poise::Command<std::sync::Arc<crate::state::AppState>, Error>> {
     vec![
+        help(),
+        myinfo(),
+        setprefix(),
         join(),
         leave(),
         autojoin(),
@@ -525,12 +960,30 @@ pub fn all_commands() -> Vec<poise::Command<std::sync::Arc<crate::state::AppStat
         clearchannel(),
         character(),
         characters(),
+        randomchar(),
+        preset(),
         searchvoice(),
         addcharacter(),
         say(),
+        sayas(),
         pronounce(),
         dict(),
         skip(),
         stop(),
     ]
+}
+
+#[cfg(test)]
+mod tests {
+    use super::build_help_text;
+
+    #[test]
+    fn help_text_fits_discord_message_limit() {
+        let msg = build_help_text("`wk` / `ww`");
+        assert!(
+            msg.len() <= 2000,
+            "help text length {} exceeded 2000",
+            msg.len()
+        );
+    }
 }
