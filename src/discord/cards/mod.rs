@@ -12,7 +12,7 @@ use poise::serenity_prelude::{
     self as serenity, ComponentInteraction, ComponentInteractionDataKind as Kind,
     CreateInteractionResponse, CreateInteractionResponseMessage, UserId,
 };
-pub(super) use response::{rich, status, Status};
+pub(super) use response::{character_catalog, rich, status, Status};
 use serde_json::{json, Value};
 use std::sync::atomic::Ordering;
 

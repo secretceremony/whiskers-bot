@@ -575,12 +575,7 @@ pub async fn characters(
         .await;
     }
 
-    let mut sections = Vec::new();
-    for (fandom, items) in &grouped {
-        sections.push(format!("**{fandom}** ({}):\n{}", items.len(), items.join(" • ")));
-    }
-
-    cards::rich(ctx, "Whiskers' Voice Box", sections.join("\n\n"), Public).await
+    cards::character_catalog(ctx, &grouped).await
 }
 
 /// Play a quick iconic catchphrase in VC (or list presets if omitted).

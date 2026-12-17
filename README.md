@@ -41,7 +41,7 @@ Lightweight personal Discord AI-character Text-to-Speech (TTS) bot written in **
 
 ## Interactive help
 
-Open `/help`, `wk help`, `ww help` or the `guide` prefix alias. A custom server prefix replaces `wk` and `ww` as usual. Choose a category to update the message in place. Only the requester can change pages or close the menu; others receive a private hint. The GitHub link is public.
+Open `/help`, `wk help`, `ww help` or the `guide` prefix alias. A custom server prefix replaces `wk` and `ww` as usual. Choose a category to update the message in place. Only the requester can change pages or close the menu; others receive a private hint. Help menus stay active until closed or until their message is deleted. The GitHub link is public.
 
 Optional `.env` settings (restart after changes):
 

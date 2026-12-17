@@ -34,7 +34,7 @@ fn private_cards_preserve_visibility_across_interaction_routes() {
     assert_eq!(card["flags"], 32768);
 }
 #[test]
-fn catalog_pages_keep_entries_and_fit_the_text_fallback() {
+fn generic_chunks_preserve_text_and_fit_the_fallback() {
     let first = format!("**Franchise**\n`one` ({})", "a".repeat(1300));
     let second = format!("`two` ({})", "🎙".repeat(550));
     let third = "`three` (Last voice)";
@@ -42,12 +42,71 @@ fn catalog_pages_keep_entries_and_fit_the_text_fallback() {
     let pages = response::chunks(&body);
     assert!(pages.len() > 1);
     assert_eq!(pages.concat(), body);
-    assert!(pages[0].ends_with(" • "));
+
     for page in pages {
         let fallback = response::plain("Voice Box", page);
         assert!(fallback["content"].as_str().unwrap().encode_utf16().count() <= 2000);
         assert_eq!(fallback["allowed_mentions"]["parse"], json!([]));
     }
+}
+
+#[test]
+fn fandom_continuation_repeats_heading_without_dangling_separator() {
+    let first = format!("`one` ({})", "a".repeat(1000));
+    let second = format!("`two` ({})", "\u{1f399}".repeat(500));
+    let third = "`three` (Last voice)";
+    let heading = "**Franchise** (3):\n";
+    let groups = [(
+        "Franchise".into(),
+        vec![first.clone(), second.clone(), third.into()],
+    )]
+    .into();
+    let pages = response::catalog_pages(&groups);
+
+    assert_eq!(
+        pages,
+        [
+            format!("{heading}{first}"),
+            format!("{heading}{second} • {third}")
+        ]
+    );
+    for page in pages {
+        let fallback = response::plain("Voice Box", &page);
+        assert!(fallback["content"].as_str().unwrap().encode_utf16().count() <= 2000);
+    }
+}
+
+#[test]
+fn catalog_keeps_whole_fandoms_together_when_they_fit_on_a_fresh_page() {
+    let small = "x".repeat(900);
+    let longer = "y".repeat(700);
+    let groups = [
+        ("First".into(), vec![small.clone()]),
+        ("Second".into(), vec![longer.clone(), longer.clone()]),
+    ]
+    .into();
+
+    assert_eq!(
+        response::catalog_pages(&groups),
+        [
+            format!("**First** (1):\n{small}"),
+            format!("**Second** (2):\n{longer} • {longer}")
+        ]
+    );
+}
+
+#[test]
+fn an_oversized_catalog_entry_keeps_its_heading_and_text() {
+    let entry = "\u{1f399}".repeat(1000);
+    let groups = [("Franchise".into(), vec![entry.clone()])].into();
+    let pages = response::catalog_pages(&groups);
+    assert_eq!(pages.len(), 2);
+    let mut reconstructed = String::new();
+    for page in pages {
+        assert!(page.encode_utf16().count() <= 1900);
+        reconstructed.push_str(page.strip_prefix("**Franchise** (1):\n").unwrap());
+    }
+    assert_eq!(reconstructed, entry);
 }
 
 #[test]
