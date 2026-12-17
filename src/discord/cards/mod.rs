@@ -1,5 +1,6 @@
 //! Use Serenity's existing transport and gateway for native Discord V2 messages.
 mod help;
+mod response;
 #[cfg(test)]
 mod tests;
 
@@ -11,28 +12,96 @@ use poise::serenity_prelude::{
     self as serenity, ComponentInteraction, ComponentInteractionDataKind as Kind,
     CreateInteractionResponse, CreateInteractionResponseMessage, UserId,
 };
+pub(super) use response::{rich, status, Status};
 use serde_json::{json, Value};
 use std::sync::atomic::Ordering;
 
-// Poise 0.6 only accepts action rows. Mirror its acknowledgement after a successful send.
-async fn send(ctx: Context<'_>, data: Value) -> serenity::Result<()> {
+const IS_COMPONENTS_V2: u32 = 1 << 15;
+
+fn text(content: impl AsRef<str>) -> Value {
+    json!({"type": 10, "content": content.as_ref()})
+}
+
+fn separator() -> Value {
+    json!({"type": 14, "divider": true, "spacing": 1})
+}
+
+fn container(accent: u32, items: Vec<Value>) -> Value {
+    json!({
+        "flags": IS_COMPONENTS_V2,
+        "allowed_mentions": {"parse": []},
+        "components": [{"type": 17, "accent_color": accent, "components": items}]
+    })
+}
+
+#[derive(Clone, Copy)]
+pub(super) enum Visibility {
+    Public,
+    Ephemeral,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum ReplyRoute {
+    Channel,
+    Initial,
+    Original,
+    Followup,
+}
+
+impl ReplyRoute {
+    fn slash(acknowledged: bool, first: bool) -> Self {
+        match (acknowledged, first) {
+            (_, false) => Self::Followup,
+            (true, true) => Self::Original,
+            (false, true) => Self::Initial,
+        }
+    }
+
+    fn apply_visibility(self, data: &mut Value, visibility: Visibility) {
+        // Edits inherit visibility from the defer. Prefix replies cannot be ephemeral.
+        if matches!(self, Self::Initial | Self::Followup)
+            && matches!(visibility, Visibility::Ephemeral)
+        {
+            data["flags"] = json!(data["flags"].as_u64().unwrap_or(0) | (1 << 6));
+        }
+    }
+}
+
+// Call once per command response, passing `first` on the first page only. If
+// Poise has already acknowledged the command at that point, it was a defer.
+async fn send(
+    ctx: Context<'_>,
+    mut data: Value,
+    visibility: Visibility,
+    first: bool,
+) -> serenity::Result<()> {
+    let http = ctx.http();
     match ctx {
         Context::Prefix(_) => {
-            ctx.http()
-                .send_message(ctx.channel_id(), vec![], &data)
-                .await?;
+            ReplyRoute::Channel.apply_visibility(&mut data, visibility);
+            http.send_message(ctx.channel_id(), vec![], &data).await?;
         }
         Context::Application(app) => {
-            let response = json!({"type": 4, "data": data});
-            ctx.http()
-                .create_interaction_response(
-                    app.interaction.id,
-                    &app.interaction.token,
-                    &response,
-                    vec![],
-                )
-                .await?;
-            app.has_sent_initial_response.store(true, Ordering::SeqCst);
+            let route =
+                ReplyRoute::slash(app.has_sent_initial_response.load(Ordering::SeqCst), first);
+            route.apply_visibility(&mut data, visibility);
+            let token = &app.interaction.token;
+            match route {
+                ReplyRoute::Initial => {
+                    let response = json!({"type": 4, "data": data});
+                    http.create_interaction_response(app.interaction.id, token, &response, vec![])
+                        .await?;
+                    app.has_sent_initial_response.store(true, Ordering::SeqCst);
+                }
+                ReplyRoute::Original => {
+                    http.edit_original_interaction_response(token, &data, vec![])
+                        .await?;
+                }
+                ReplyRoute::Followup => {
+                    http.create_followup_message(token, &data, vec![]).await?;
+                }
+                ReplyRoute::Channel => unreachable!("slash replies do not use the channel route"),
+            }
         }
     }
     Ok(())
@@ -42,18 +111,30 @@ async fn send(ctx: Context<'_>, data: Value) -> serenity::Result<()> {
 /// Discord already delivered the card.
 pub(super) async fn try_help(ctx: Context<'_>, prefix: Option<&str>) -> serenity::Result<bool> {
     let data = render(ctx.author().id, &OVERVIEW, prefix, &Theme::from_env());
-    match send(ctx, data).await {
-        Ok(()) => Ok(true),
-        Err(serenity::Error::Http(serenity::HttpError::UnsuccessfulRequest(r)))
+    try_send_card(ctx, data, Visibility::Public, true).await
+}
+
+async fn try_send_card(
+    ctx: Context<'_>,
+    data: Value,
+    visibility: Visibility,
+    first: bool,
+) -> serenity::Result<bool> {
+    send(ctx, data, visibility, first)
+        .await
+        .map(|()| true)
+        .or_else(card_rejected)
+}
+
+fn card_rejected(err: serenity::Error) -> serenity::Result<bool> {
+    match err {
+        serenity::Error::Http(serenity::HttpError::UnsuccessfulRequest(r))
             if r.status_code.as_u16() == 400 && matches!(r.error.code, 50035 | 50006) =>
         {
-            tracing::warn!(
-                code = r.error.code,
-                "Discord rejected help card; using text"
-            );
+            tracing::warn!(code = r.error.code, "Discord rejected card; using text");
             Ok(false)
         }
-        Err(err) => Err(err),
+        err => Err(err),
     }
 }
 

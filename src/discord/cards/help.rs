@@ -4,13 +4,15 @@ use poise::serenity_prelude::{
 };
 use serde_json::{json, Value};
 
+use super::{container, separator, text};
+
 pub(crate) const REPO_URL: &str = "https://github.com/secretceremony/whiskers-bot";
 pub(super) const ID_PREFIX: &str = "whiskers:help:";
-const IS_COMPONENTS_V2: u32 = 1 << 15;
+
 const DEFAULT_ACCENT: u32 = 0xE77DA7;
 
 pub(super) struct Theme {
-    accent: u32,
+    pub(super) accent: u32,
     banner: Option<reqwest::Url>,
 }
 
@@ -123,18 +125,16 @@ pub(super) fn render(owner: UserId, page: &Page, prefix: Option<&str>, theme: &T
     if let Some(url) = &theme.banner {
         items.push(json!({"type": 12, "items": [{"media": {"url": url.as_str()}, "description": "Whiskers banner"}]}));
     }
-    let divider = json!({"type": 14, "divider": true, "spacing": 1});
     items.extend([
-        json!({"type": 10, "content": format!("## Whiskers  ·  {}", page.label)}),
-        divider.clone(),
-        json!({"type": 10, "content": format!("{}\n\n-# Text commands: {examples} · Aliases work with text prefixes.", page.body)}),
-        divider,
+        text(format!("## Whiskers  ·  {}", page.label)),
+        separator(),
+        text(format!(
+            "{}\n\n-# Text commands: {examples} · Aliases work with text prefixes.",
+            page.body
+        )),
+        separator(),
         json!(menu),
         json!(buttons),
     ]);
-    json!({
-        "flags": IS_COMPONENTS_V2,
-        "allowed_mentions": {"parse": []},
-        "components": [{"type": 17, "accent_color": theme.accent, "components": items}]
-    })
+    container(theme.accent, items)
 }

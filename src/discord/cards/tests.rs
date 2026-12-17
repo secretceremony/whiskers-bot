@@ -2,6 +2,93 @@ use super::*;
 use crate::discord::commands::all_commands;
 
 #[test]
+fn private_cards_preserve_visibility_across_interaction_routes() {
+    let private = Visibility::Ephemeral;
+    let initial = ReplyRoute::slash(false, true);
+    let deferred = ReplyRoute::slash(true, true);
+    let followup = ReplyRoute::slash(true, false);
+    assert_eq!(initial, ReplyRoute::Initial);
+    assert_eq!(deferred, ReplyRoute::Original);
+    assert_eq!(followup, ReplyRoute::Followup);
+
+    for (route, expected_flags) in [
+        (initial, 32768 | 64),
+        (deferred, 32768),
+        (followup, 32768 | 64),
+        (ReplyRoute::Channel, 32768),
+    ] {
+        let mut card = json!({"flags": 32768});
+        route.apply_visibility(&mut card, private);
+        assert_eq!(card["flags"], expected_flags);
+        let mut text = json!({"content": "fallback"});
+        route.apply_visibility(&mut text, private);
+        if expected_flags & 64 != 0 {
+            assert_eq!(text["flags"], 64);
+        } else {
+            assert!(text.get("flags").is_none());
+        }
+    }
+
+    let mut card = json!({"flags": 32768});
+    initial.apply_visibility(&mut card, Visibility::Public);
+    assert_eq!(card["flags"], 32768);
+}
+#[test]
+fn catalog_pages_keep_entries_and_fit_the_text_fallback() {
+    let first = format!("**Franchise**\n`one` ({})", "a".repeat(1300));
+    let second = format!("`two` ({})", "🎙".repeat(550));
+    let third = "`three` (Last voice)";
+    let body = format!("{first} • {second}\n\n{third}");
+    let pages = response::chunks(&body);
+    assert!(pages.len() > 1);
+    assert_eq!(pages.concat(), body);
+    assert!(pages[0].ends_with(" • "));
+    for page in pages {
+        let fallback = response::plain("Voice Box", page);
+        assert!(fallback["content"].as_str().unwrap().encode_utf16().count() <= 2000);
+        assert_eq!(fallback["allowed_mentions"]["parse"], json!([]));
+    }
+}
+
+#[test]
+fn oversized_entries_split_without_losing_unicode() {
+    let body = "🎙".repeat(3000);
+    let pages = response::chunks(&body);
+    assert!(pages.len() > 1);
+    assert_eq!(pages.concat(), body);
+    assert!(pages
+        .iter()
+        .all(|p| !p.is_empty() && p.encode_utf16().count() <= 1900));
+}
+
+#[test]
+fn rich_and_status_cards_have_distinct_layouts_and_no_mentions() {
+    let rich = response::rich_payload(0x123456, "Voice search", "Results\n<@42>");
+    assert_eq!(rich["flags"], 32768);
+    assert_eq!(rich["allowed_mentions"]["parse"], json!([]));
+    assert_eq!(rich["components"][0]["accent_color"], 0x123456);
+    let items = rich["components"][0]["components"].as_array().unwrap();
+    assert_eq!(items.len(), 3);
+    assert_eq!(items[1]["type"], 14);
+    assert_eq!(items[2]["content"], "Results\n<@42>");
+    let mut accents = std::collections::HashSet::new();
+    for (status, label) in [
+        (Status::Success, "Success"),
+        (Status::Warning, "Warning"),
+        (Status::Error, "Error"),
+    ] {
+        let payload = response::status_payload(status, "Example");
+        let card = &payload["components"][0];
+        assert!(accents.insert(card["accent_color"].as_u64().unwrap()));
+        assert_eq!(card["components"].as_array().unwrap().len(), 1);
+        assert_eq!(
+            card["components"][0]["content"],
+            format!("**{label}**\nExample")
+        );
+    }
+}
+
+#[test]
 fn menu_covers_the_registered_commands_and_prefix_aliases() {
     let mut text = String::new();
     let theme = Theme::new(Some("bad"), Some("https://example.org/banner.png"));
