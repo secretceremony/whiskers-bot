@@ -7,7 +7,7 @@ use crate::discord::voice::{join_vc, leave_vc, speak_in_guild, SpeakRequest};
 use crate::discord::Error;
 use crate::state::{strip_command_prefix, AppState};
 
-/// Central Serenity event handler for trigger-channel TTS, auto-join, and auto-leave on empty VC.
+/// Central Serenity handler for help controls, trigger-channel TTS and voice activity.
 pub async fn handle_event(
     ctx: &serenity::Context,
     event: &FullEvent,
@@ -15,6 +15,11 @@ pub async fn handle_event(
     state: &Arc<AppState>,
 ) -> Result<(), Error> {
     match event {
+        FullEvent::InteractionCreate {
+            interaction: serenity::Interaction::Component(click),
+        } => {
+            super::cards::handle(ctx, click, state).await?;
+        }
         FullEvent::GuildCreate { guild, .. } => {
             on_guild_create(ctx, state, guild).await;
         }

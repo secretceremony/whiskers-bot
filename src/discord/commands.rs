@@ -4,12 +4,14 @@ use std::time::{SystemTime, UNIX_EPOCH};
 use poise::serenity_prelude::{self as serenity, ChannelId};
 
 use crate::config::{save_toml, CharacterEntry};
+use crate::discord::cards::{
+    self, Status,
+    Visibility::{Ephemeral, Public},
+    REPO_URL,
+};
 use crate::discord::voice::{join_vc, leave_vc, speak_in_guild, SpeakRequest};
 use crate::discord::{Context, Error};
 use crate::text::pronounce::PronounceMode;
-
-const REPO_URL: &str = "https://github.com/secretceremony/whiskers-bot";
-const DISCORD_SAFE_MSG_LEN: usize = 1900;
 
 struct PresetLine {
     key: &'static str,
@@ -148,7 +150,7 @@ async fn autocomplete_preset<'a>(
 fn build_help_text(prefix_hint: &str) -> String {
     format!(
         "**Nyahello~! I'm Whiskers, your AI-character TTS catgirl~** :cat:\n\
-        Use `/slash` commands or `{prefix_hint}` prefix (e.g. `wk help`, `ww say halo`)!\n\n\
+        Use `/slash` commands or a text prefix (e.g. {prefix_hint})!\n\n\
         **Quick Start (3 steps):**\n\
         1. Hop into a voice channel (I auto-join, or use `/join`).\n\
         2. Pick your voice with `/character` (type a fandom like `sekai`, `dmc`, `dangan`, `chiikawa`, `jojo`, `gravity`, `south park`).\n\
@@ -175,11 +177,18 @@ pub async fn help(ctx: Context<'_>) -> Result<(), Error> {
         .data()
         .get_guild_prefix(ctx.guild_id().map(|g| g.get()))
         .await;
-    let prefix_hint = match custom_prefix {
-        Some(p) => format!("`{p}`"),
-        None => "`wk` / `ww`".to_string(),
-    };
-    ctx.say(build_help_text(&prefix_hint)).await?;
+    if !cards::try_help(ctx, custom_prefix.as_deref()).await? {
+        let prefix_hint = match custom_prefix {
+            Some(p) => format!("`{p} help`"),
+            None => "`wk help`, `ww say halo`".to_string(),
+        };
+        ctx.send(
+            poise::CreateReply::default()
+                .content(build_help_text(&prefix_hint))
+                .allowed_mentions(serenity::CreateAllowedMentions::new()),
+        )
+        .await?;
+    }
     Ok(())
 }
 
@@ -223,16 +232,21 @@ pub async fn myinfo(ctx: Context<'_>) -> Result<(), Error> {
         (mode, trigger, aj, px)
     };
 
-    ctx.say(format!(
-        "**Whiskers Card for {fallback_name} (nya~):**\n\
+    cards::rich(
+        ctx,
+        "Whiskers · Your TTS Profile",
+        format!(
+            "**Profile for {fallback_name}**\n\
         • **Character:** {char_info}\n\
         • **TTS Nickname:** `{nick}`\n\
-        • **Pronunciation:** `{mode}`\n\
+        • **Pronunciation:** `{mode}`\n\n\
+        **Server Settings**\n\
         • **Trigger Channel:** {trigger_ch}\n\
         • **Auto-Join VC:** `{auto_join}` • **Prefix:** `{prefix}`"
-    ))
-    .await?;
-    Ok(())
+        ),
+        Ephemeral,
+    )
+    .await
 }
 
 /// Set or reset the server's text command prefix (default accepts both `wk` and `ww`).
@@ -250,15 +264,23 @@ pub async fn setprefix(
             persisted.guild_prefixes.remove(&guild_id);
         }
         ctx.data().save_persisted().await;
-        ctx.say("Purr~ Reset prefix back to default **`wk`** & **`ww`**, nya~!")
-            .await?;
-        return Ok(());
+        return cards::status(
+            ctx,
+            Status::Success,
+            "Purr~ Reset prefix back to default **`wk`** & **`ww`**, nya~!",
+            Public,
+        )
+        .await;
     }
 
     if cleaned.chars().count() > 8 || cleaned.contains(char::is_whitespace) {
-        ctx.say("Nya! Keep the prefix up to 8 characters with no spaces~")
-            .await?;
-        return Ok(());
+        return cards::status(
+            ctx,
+            Status::Error,
+            "Nya! Keep the prefix up to 8 characters with no spaces~",
+            Public,
+        )
+        .await;
     }
 
     let stored = cleaned.to_string();
@@ -267,11 +289,15 @@ pub async fn setprefix(
         persisted.guild_prefixes.insert(guild_id, stored.clone());
     }
     ctx.data().save_persisted().await;
-    ctx.say(format!(
+    cards::status(
+        ctx,
+        Status::Success,
+        format!(
         "Purr~! Server prefix is now **`{stored}`**, nya~! (Slash commands `/` still work too~)"
-    ))
-    .await?;
-    Ok(())
+    ),
+        Public,
+    )
+    .await
 }
 
 /// Join your current voice channel.
@@ -353,8 +379,7 @@ pub async fn setnickname(
         }
     };
     ctx.data().save_persisted().await;
-    ctx.say(reply).await?;
-    Ok(())
+    cards::status(ctx, Status::Success, reply, Public).await
 }
 
 /// Bind a text channel so normal messages sent there are spoken in VC (use // to chat silently).
@@ -374,11 +399,9 @@ pub async fn setchannel(
     }
     ctx.data().save_persisted().await;
 
-    ctx.say(format!(
+    cards::status(ctx, Status::Success, format!(
         "*perks ears* Listening closely to <#{target}> now, nya~! Start any message with `//` if you wanna whisper without me reading it~"
-    ))
-    .await?;
-    Ok(())
+    ), Public).await
 }
 
 /// Unbind the trigger channel for this server.
@@ -393,12 +416,22 @@ pub async fn clearchannel(ctx: Context<'_>) -> Result<(), Error> {
     ctx.data().save_persisted().await;
 
     if removed {
-        ctx.say("Stopped watching the trigger channel, nya~!").await?;
+        cards::status(
+            ctx,
+            Status::Success,
+            "Stopped watching the trigger channel, nya~!",
+            Public,
+        )
+        .await
     } else {
-        ctx.say("Nya? There wasn't a trigger channel set here anyway~")
-            .await?;
+        cards::status(
+            ctx,
+            Status::Warning,
+            "Nya? There wasn't a trigger channel set here anyway~",
+            Public,
+        )
+        .await
     }
-    Ok(())
 }
 
 /// Pick your personal AI character voice (filter by name or fandom in autocomplete).
@@ -428,11 +461,9 @@ pub async fn character(
     };
 
     let Some((resolved_key, entry)) = resolved else {
-        ctx.say(format!(
+        return cards::status(ctx, Status::Warning, format!(
             "Mrow? I don't know `{name}` yet, nya! Check `/characters` to see who I can purr-tend to be~"
-        ))
-        .await?;
-        return Ok(());
+        ), Public).await;
     };
 
     {
@@ -443,12 +474,16 @@ pub async fn character(
     }
     ctx.data().save_persisted().await;
 
-    ctx.say(format!(
-        "Purrfect~! You're speaking as **{}** (`{resolved_key}`, *{}*) now, nya~",
-        entry.display_name, entry.franchise
-    ))
-    .await?;
-    Ok(())
+    cards::status(
+        ctx,
+        Status::Success,
+        format!(
+            "Purrfect~! You're speaking as **{}** (`{resolved_key}`, *{}*) now, nya~",
+            entry.display_name, entry.franchise
+        ),
+        Public,
+    )
+    .await
 }
 
 /// Pick a random character voice from Whiskers' voice box!
@@ -472,8 +507,13 @@ pub async fn randomchar(ctx: Context<'_>) -> Result<(), Error> {
     };
 
     let Some((key, entry)) = picked else {
-        ctx.say("Nya... `characters.toml` is empty right now~").await?;
-        return Ok(());
+        return cards::status(
+            ctx,
+            Status::Warning,
+            "Nya... `characters.toml` is empty right now~",
+            Public,
+        )
+        .await;
     };
 
     {
@@ -484,12 +524,16 @@ pub async fn randomchar(ctx: Context<'_>) -> Result<(), Error> {
     }
     ctx.data().save_persisted().await;
 
-    ctx.say(format!(
-        "*rolls dice across the floor* Nya~! Fate picked **{}** (`{key}`, *{}*) for you!",
-        entry.display_name, entry.franchise
-    ))
-    .await?;
-    Ok(())
+    cards::status(
+        ctx,
+        Status::Success,
+        format!(
+            "*rolls dice across the floor* Nya~! Fate picked **{}** (`{key}`, *{}*) for you!",
+            entry.display_name, entry.franchise
+        ),
+        Public,
+    )
+    .await
 }
 
 /// List available characters grouped by fandom (optionally filter by fandom).
@@ -522,36 +566,16 @@ pub async fn characters(
     };
 
     if grouped.is_empty() {
-        ctx.say("Mrow? No characters matched that filter in `characters.toml`~")
-            .await?;
-        return Ok(());
+        return cards::status(
+            ctx,
+            Status::Warning,
+            "Mrow? No characters matched that filter in `characters.toml`~",
+            Public,
+        )
+        .await;
     }
 
-    let mut sections = Vec::new();
-    for (fandom, items) in &grouped {
-        sections.push(format!("**{fandom}** ({}):\n{}", items.len(), items.join(" • ")));
-    }
-
-    let mut current = String::from("**Whiskers' Voice Box (nya~):**\n");
-    let mut chunks = Vec::new();
-    for section in sections {
-        if current.len() + section.len() + 2 > DISCORD_SAFE_MSG_LEN {
-            chunks.push(current);
-            current = String::new();
-        }
-        if !current.is_empty() {
-            current.push_str("\n\n");
-        }
-        current.push_str(&section);
-    }
-    if !current.is_empty() {
-        chunks.push(current);
-    }
-
-    for chunk in chunks {
-        ctx.say(chunk).await?;
-    }
-    Ok(())
+    cards::character_catalog(ctx, &grouped).await
 }
 
 /// Play a quick iconic catchphrase in VC (or list presets if omitted).
@@ -568,9 +592,7 @@ pub async fn preset(
             .map(|p| format!("• `{}` (`{}`) — *\"{}\"*", p.key, p.character, p.line))
             .collect::<Vec<_>>()
             .join("\n");
-        ctx.say(format!("**Whiskers' Soundboard Presets (nya~):**\n{list}"))
-            .await?;
-        return Ok(());
+        return cards::rich(ctx, "Whiskers' Soundboard Presets", list, Public).await;
     };
 
     let Some(found) = PRESETS.iter().find(|p| p.key == raw_key) else {
@@ -671,18 +693,25 @@ pub async fn searchvoice(
     }
 
     if sections.is_empty() {
-        ctx.say(format!(
-            "*sniffs around* Nya... couldn't find any voices matching `{query}`~"
-        ))
-        .await?;
+        cards::status(
+            ctx,
+            Status::Warning,
+            format!("*sniffs around* Nya... couldn't find any voices matching `{query}`~"),
+            Ephemeral,
+        )
+        .await
     } else {
-        ctx.say(format!(
-            "{}\n\nPurr~ Use `/addcharacter` with a token to save one to my collar!",
-            sections.join("\n\n")
-        ))
-        .await?;
+        cards::rich(
+            ctx,
+            "Whiskers · Voice Search",
+            format!(
+                "{}\n\nPurr~ Use `/addcharacter` with a token to save one to my collar!",
+                sections.join("\n\n")
+            ),
+            Ephemeral,
+        )
+        .await
     }
-    Ok(())
 }
 
 /// Add a new character from Fish Audio or FakeYou into characters.toml without restarting.
@@ -698,8 +727,13 @@ pub async fn addcharacter(
     ctx.defer().await?;
     let clean_key = key.trim().to_ascii_lowercase().replace(' ', "_");
     if clean_key.is_empty() {
-        ctx.say("Nya! The character key can't be empty~").await?;
-        return Ok(());
+        return cards::status(
+            ctx,
+            Status::Error,
+            "Nya! The character key can't be empty~",
+            Public,
+        )
+        .await;
     }
 
     let chosen_provider = provider
@@ -729,12 +763,10 @@ pub async fn addcharacter(
         save_toml(&ctx.data().characters_path, &*chars)?;
     }
 
-    ctx.say(format!(
+    cards::status(ctx, Status::Success, format!(
         "*bats at yarn* Saved **{}** (`{clean_key}`, `{chosen_provider}`) to `characters.toml`, nya~!",
         entry.display_name
-    ))
-    .await?;
-    Ok(())
+    ), Public).await
 }
 
 /// Speak a line once in VC using your active character.
@@ -826,9 +858,13 @@ pub async fn pronounce(
         "indo" => PronounceMode::Indo,
         "raw" => PronounceMode::Raw,
         _ => {
-            ctx.say("Nya? Pick one of `auto`, `indo`, or `raw`, please~")
-                .await?;
-            return Ok(());
+            return cards::status(
+                ctx,
+                Status::Error,
+                "Nya? Pick one of `auto`, `indo`, or `raw`, please~",
+                Public,
+            )
+            .await;
         }
     };
 
@@ -840,11 +876,13 @@ pub async fn pronounce(
     }
     ctx.data().save_persisted().await;
 
-    ctx.say(format!(
-        "Gotcha, nya~! Pronunciation mode is now `{parsed}`~"
-    ))
-    .await?;
-    Ok(())
+    cards::status(
+        ctx,
+        Status::Success,
+        format!("Gotcha, nya~! Pronunciation mode is now `{parsed}`~"),
+        Public,
+    )
+    .await
 }
 
 /// Teach the pronunciation dictionary a custom word -> phonetic spelling.
@@ -860,9 +898,13 @@ pub async fn dict(
     let key = word.trim().to_ascii_lowercase();
     let val = phonetic.trim().to_string();
     if key.is_empty() || val.is_empty() {
-        ctx.say("Nya! Both `word` and `phonetic` need something in them~")
-            .await?;
-        return Ok(());
+        return cards::status(
+            ctx,
+            Status::Error,
+            "Nya! Both `word` and `phonetic` need something in them~",
+            Public,
+        )
+        .await;
     }
 
     {
@@ -871,11 +913,13 @@ pub async fn dict(
         save_toml(&ctx.data().pronunciation_path, &*p_cfg)?;
     }
 
-    ctx.say(format!(
-        "*writes on paw pad* Learned `{key}` -> `{val}`, nya~!"
-    ))
-    .await?;
-    Ok(())
+    cards::status(
+        ctx,
+        Status::Success,
+        format!("*writes on paw pad* Learned `{key}` -> `{val}`, nya~!"),
+        Public,
+    )
+    .await
 }
 
 /// Skip the currently playing TTS clip.
@@ -937,14 +981,12 @@ pub async fn autojoin(
     }
     ctx.data().save_persisted().await;
 
-    if enabled {
-        ctx.say("Purr~! Auto-join is **ON**, nya! I'll hop in whenever someone's in VC~")
-            .await?;
+    let message = if enabled {
+        "Purr~! Auto-join is **ON**, nya! I'll hop in whenever someone's in VC~"
     } else {
-        ctx.say("Okay, nya~ Auto-join is **OFF**. Just call `/join` when you want me!")
-            .await?;
-    }
-    Ok(())
+        "Okay, nya~ Auto-join is **OFF**. Just call `/join` when you want me!"
+    };
+    cards::status(ctx, Status::Success, message, Public).await
 }
 
 pub fn all_commands() -> Vec<poise::Command<std::sync::Arc<crate::state::AppState>, Error>> {
@@ -979,7 +1021,7 @@ mod tests {
 
     #[test]
     fn help_text_fits_discord_message_limit() {
-        let msg = build_help_text("`wk` / `ww`");
+        let msg = build_help_text("`wk help`, `ww say halo`");
         assert!(
             msg.len() <= 2000,
             "help text length {} exceeded 2000",
