@@ -5,10 +5,9 @@ use poise::serenity_prelude::{self as serenity, ChannelId};
 
 use crate::config::{save_toml, CharacterEntry};
 use crate::discord::voice::{join_vc, leave_vc, speak_in_guild, SpeakRequest};
-use crate::discord::{Context, Error};
+use crate::discord::{cards, cards::REPO_URL, Context, Error};
 use crate::text::pronounce::PronounceMode;
 
-const REPO_URL: &str = "https://github.com/secretceremony/whiskers-bot";
 const DISCORD_SAFE_MSG_LEN: usize = 1900;
 
 struct PresetLine {
@@ -148,7 +147,7 @@ async fn autocomplete_preset<'a>(
 fn build_help_text(prefix_hint: &str) -> String {
     format!(
         "**Nyahello~! I'm Whiskers, your AI-character TTS catgirl~** :cat:\n\
-        Use `/slash` commands or `{prefix_hint}` prefix (e.g. `wk help`, `ww say halo`)!\n\n\
+        Use `/slash` commands or a text prefix (e.g. {prefix_hint})!\n\n\
         **Quick Start (3 steps):**\n\
         1. Hop into a voice channel (I auto-join, or use `/join`).\n\
         2. Pick your voice with `/character` (type a fandom like `sekai`, `dmc`, `dangan`, `chiikawa`, `jojo`, `gravity`, `south park`).\n\
@@ -175,11 +174,18 @@ pub async fn help(ctx: Context<'_>) -> Result<(), Error> {
         .data()
         .get_guild_prefix(ctx.guild_id().map(|g| g.get()))
         .await;
-    let prefix_hint = match custom_prefix {
-        Some(p) => format!("`{p}`"),
-        None => "`wk` / `ww`".to_string(),
-    };
-    ctx.say(build_help_text(&prefix_hint)).await?;
+    if !cards::try_help(ctx, custom_prefix.as_deref()).await? {
+        let prefix_hint = match custom_prefix {
+            Some(p) => format!("`{p} help`"),
+            None => "`wk help`, `ww say halo`".to_string(),
+        };
+        ctx.send(
+            poise::CreateReply::default()
+                .content(build_help_text(&prefix_hint))
+                .allowed_mentions(serenity::CreateAllowedMentions::new()),
+        )
+        .await?;
+    }
     Ok(())
 }
 
@@ -979,7 +985,7 @@ mod tests {
 
     #[test]
     fn help_text_fits_discord_message_limit() {
-        let msg = build_help_text("`wk` / `ww`");
+        let msg = build_help_text("`wk help`, `ww say halo`");
         assert!(
             msg.len() <= 2000,
             "help text length {} exceeded 2000",

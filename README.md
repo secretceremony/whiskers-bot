@@ -39,6 +39,25 @@ Lightweight personal Discord AI-character Text-to-Speech (TTS) bot written in **
 | `/dict <word> <phonetic>` | Teach a custom word-to-phonetic override |
 | `/skip` / `/stop` | Skip current audio or clear the queue |
 
+## Interactive help
+
+Open `/help`, `wk help`, `ww help` or the `guide` prefix alias. A custom server prefix replaces `wk` and `ww` as usual. Choose a category to update the message in place. Only the requester can change pages or close the menu; others receive a private hint. The GitHub link is public.
+
+Optional `.env` settings (restart after changes):
+
+- `HELP_ACCENT_COLOR=E77DA7` — six hex digits, optionally prefixed with `#` inside quotes. Invalid colors use the default pink.
+- `HELP_BANNER_URL` — a public HTTPS image URL without credentials. Omit it for no banner. Whiskers does not check that Discord can fetch the image.
+
+**Compatibility:** `src/discord/cards/` uses Serenity's HTTP client for the Components V2 payload because Poise 0.6's reply builder accepts only action rows. The minimum Serenity patch is now 0.12.5: it skips unsupported top-level containers when decoding messages instead of losing the interaction. Routing uses the returned custom ID, not the decoded layout. Poise 0.6.2 already requires that patch. `cargo tree -i serenity` showed a single 0.12.5 shared with Songbird 0.6.1; `cargo tree -i davey` showed 0.1.5 through Songbird. No new crates or framework changes.
+
+If Discord rejects the initial payload as invalid or empty (HTTP 400, code 50035 or 50006), Whiskers sends the original text guide instead. It does not retry an ambiguous delivery or attempt to convert an existing V2 message back to text.
+
+**Before merging to main**, test in Discord with two accounts:
+
+1. Open separate slash and prefix menus. Check the five categories, selected page, GitHub link, accent, and layout both with and without a banner.
+2. From the second account, try the dropdown and Close. Confirm the private hint and no change to the original message. Close each menu as its requester.
+3. Check `guide` and a custom prefix on a test server. Verify help stays silent in the trigger channel and a normal TTS line still plays in voice.
+
 ## Prerequisites
 - **Rust** (`1.83+` via [rustup](https://rustup.rs))
 - **libopus** (`brew install opus` on macOS, or `sudo apt install pkg-config libopus-dev` on Ubuntu/Debian)
