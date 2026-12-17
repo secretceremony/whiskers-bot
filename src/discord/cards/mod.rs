@@ -74,7 +74,7 @@ async fn send(
     mut data: Value,
     visibility: Visibility,
     first: bool,
-) -> serenity::Result<()> {
+) -> Result<(), super::Error> {
     let http = ctx.http();
     match ctx {
         Context::Prefix(_) => {
@@ -109,7 +109,7 @@ async fn send(
 
 /// Only fall back on a definite rejection: a timeout or decode failure could mean
 /// Discord already delivered the card.
-pub(super) async fn try_help(ctx: Context<'_>, prefix: Option<&str>) -> serenity::Result<bool> {
+pub(super) async fn try_help(ctx: Context<'_>, prefix: Option<&str>) -> Result<bool, super::Error> {
     let data = render(ctx.author().id, &OVERVIEW, prefix, &Theme::from_env());
     try_send_card(ctx, data, Visibility::Public, true).await
 }
@@ -119,23 +119,23 @@ async fn try_send_card(
     data: Value,
     visibility: Visibility,
     first: bool,
-) -> serenity::Result<bool> {
+) -> Result<bool, super::Error> {
     send(ctx, data, visibility, first)
         .await
         .map(|()| true)
         .or_else(card_rejected)
 }
 
-fn card_rejected(err: serenity::Error) -> serenity::Result<bool> {
-    match err {
-        serenity::Error::Http(serenity::HttpError::UnsuccessfulRequest(r))
-            if r.status_code.as_u16() == 400 && matches!(r.error.code, 50035 | 50006) =>
-        {
+fn card_rejected(err: super::Error) -> Result<bool, super::Error> {
+    if let Some(serenity::Error::Http(serenity::HttpError::UnsuccessfulRequest(r))) =
+        err.downcast_ref::<serenity::Error>()
+    {
+        if r.status_code.as_u16() == 400 && matches!(r.error.code, 50035 | 50006) {
             tracing::warn!(code = r.error.code, "Discord rejected card; using text");
-            Ok(false)
+            return Ok(false);
         }
-        err => Err(err),
     }
+    Err(err)
 }
 
 enum Action {
@@ -166,7 +166,7 @@ pub(super) async fn handle(
     ctx: &serenity::Context,
     click: &ComponentInteraction,
     state: &AppState,
-) -> serenity::Result<()> {
+) -> Result<(), super::Error> {
     let actor = click.user.id;
     match action(&click.data.custom_id, &click.data.kind, actor) {
         None => Ok(()),
@@ -178,13 +178,15 @@ pub(super) async fn handle(
                 .ephemeral(true);
             click
                 .create_response(ctx, CreateInteractionResponse::Message(message))
-                .await
+                .await?;
+            Ok(())
         }
         Some(Action::Close) => {
             click
                 .create_response(ctx, CreateInteractionResponse::Acknowledge)
                 .await?;
-            click.delete_response(ctx).await
+            click.delete_response(ctx).await?;
+            Ok(())
         }
         Some(Action::Show(page)) => {
             let prefix = state
@@ -194,7 +196,8 @@ pub(super) async fn handle(
             let update = json!({"type": 7, "data": data});
             ctx.http
                 .create_interaction_response(click.id, &click.token, &update, vec![])
-                .await
+                .await?;
+            Ok(())
         }
     }
 }
