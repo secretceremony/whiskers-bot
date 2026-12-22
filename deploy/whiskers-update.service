@@ -1,0 +1,12 @@
+[Unit]
+Description=Whiskers Bot Auto-Update from Git
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+Environment=WHISKERS_REPO_DIR=__REPO_DIR__
+Environment=WHISKERS_BRANCH=main
+ExecStart=/usr/bin/env bash __REPO_DIR__/deploy/auto-update.sh __REPO_DIR__
+StandardOutput=journal
+StandardError=journal
