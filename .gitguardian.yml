@@ -1,0 +1,6 @@
+version: 2
+
+secret:
+  ignored_paths:
+    # Public Fish Audio and FakeYou voice model IDs (not credentials)
+    - 'characters.toml'
