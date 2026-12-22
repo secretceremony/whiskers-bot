@@ -48,9 +48,11 @@ done
 
 # If a compiled Linux binary wasn't provided yet, install Rust and build it.
 if [[ -x "${REPO_DIR}/sp-tts-bot" ]]; then
-  cp "${REPO_DIR}/sp-tts-bot" "${APP_DIR}/sp-tts-bot"
+  install -m 750 "${REPO_DIR}/sp-tts-bot" "${APP_DIR}/sp-tts-bot.new"
+  mv "${APP_DIR}/sp-tts-bot.new" "${APP_DIR}/sp-tts-bot"
 elif [[ -x "${REPO_DIR}/target/release/sp-tts-bot" ]]; then
-  cp "${REPO_DIR}/target/release/sp-tts-bot" "${APP_DIR}/sp-tts-bot"
+  install -m 750 "${REPO_DIR}/target/release/sp-tts-bot" "${APP_DIR}/sp-tts-bot.new"
+  mv "${APP_DIR}/sp-tts-bot.new" "${APP_DIR}/sp-tts-bot"
 else
   echo "==> No prebuilt Linux binary found; installing Rust & compiling release binary..."
   if ! command -v cargo >/dev/null 2>&1; then
@@ -59,7 +61,8 @@ else
   # shellcheck disable=SC1091
   source "${HOME}/.cargo/env"
   (cd "${REPO_DIR}" && cargo build --release)
-  cp "${REPO_DIR}/target/release/sp-tts-bot" "${APP_DIR}/sp-tts-bot"
+  install -m 750 "${REPO_DIR}/target/release/sp-tts-bot" "${APP_DIR}/sp-tts-bot.new"
+  mv "${APP_DIR}/sp-tts-bot.new" "${APP_DIR}/sp-tts-bot"
 fi
 
 chmod 750 "${APP_DIR}/sp-tts-bot"
