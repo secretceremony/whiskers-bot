@@ -73,11 +73,13 @@ pub(super) const PAGES: &[Page] = &[
     Page {
         key: "voices",
         label: "Characters & Voices",
-        body: "`/characters [fandom]` · Browse voices by fandom (`chars`).\n\
-               `/character <name>` · Pick a voice by name or fandom (`char`).\n\
-               `/randomchar` · Choose a voice at random (`random`).\n\n\
-               `/searchvoice <query>` · Search Fish Audio and FakeYou.\n\
-               `/addcharacter <key> <name> <token> [provider] [franchise]` · Save a voice from your search.",
+        body: "`/characters [fandom]` · Browse voices with series filter & details (`chars`).\n\
+               `/character [name]` · Pick a voice or open the Series -> Character menu (`char`).\n\
+               `/randomchar` · Choose a voice at random (`random`).\n\
+               `/volume [percent] [char]` · View or tune per-character volume (`vol`).\n\
+               `/speed [multiplier] [char]` · View or tune Fish Audio speech speed (`0.5`–`2.0`).\n\n\
+               `/searchvoice <query>` · Search Fish Audio & FakeYou and equip/save live.\n\
+               `/addcharacter <key> <name> <token> [provider] [franchise]` · Save a voice manually.",
     },
     Page {
         key: "personal",
@@ -92,6 +94,8 @@ pub(super) const PAGES: &[Page] = &[
         body: "`/setchannel [#channel]` · Read messages here or in the specified channel.\n\
                `/clearchannel` · Turn off trigger-channel speech.\n\
                `/autojoin <true|false>` · Toggle automatic voice joins.\n\
+               `/allowvc [#vc]` / `/removevc [#vc]` · Restrict Whiskers to selected VCs.\n\
+               `/setupdatechannel [#channel]` / `/clearupdatechannel` · Configure update notices.\n\
                `/setprefix <prefix>` · Change the text prefix or use `default` to reset (`prefix`).\n\n\
                **Shared across servers**\n\
                `/dict <word> <phonetic>` · Teach the bot a pronunciation.",

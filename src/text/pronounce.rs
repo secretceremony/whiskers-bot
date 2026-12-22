@@ -53,12 +53,20 @@ fn whitespace_regex() -> &'static Regex {
     RE.get_or_init(|| Regex::new(r"\s+").expect("valid whitespace regex"))
 }
 
-/// Clean Discord-specific syntax (URLs, custom emojis, user mentions) and cap length.
-pub fn clean_discord_text(
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct CleanedText {
+    pub text: String,
+    pub truncated: bool,
+    pub original_chars: usize,
+}
+
+/// Clean Discord-specific syntax (URLs, custom emojis, user mentions), cap length,
+/// and report whether the message exceeded `max_chars`.
+pub fn clean_discord_text_with_meta(
     raw: &str,
     mention_names: &HashMap<u64, String>,
     max_chars: usize,
-) -> Option<String> {
+) -> Option<CleanedText> {
     let trimmed = raw.trim();
     if trimmed.is_empty() || trimmed.starts_with("//") {
         return None;
@@ -86,8 +94,24 @@ pub fn clean_discord_text(
         return None;
     }
 
-    let truncated: String = cleaned.chars().take(max_chars).collect();
-    Some(truncated)
+    let original_chars = cleaned.chars().count();
+    let truncated = original_chars > max_chars;
+    let text: String = cleaned.chars().take(max_chars).collect();
+    Some(CleanedText {
+        text,
+        truncated,
+        original_chars,
+    })
+}
+
+/// Clean Discord-specific syntax (URLs, custom emojis, user mentions) and cap length.
+#[cfg(test)]
+pub fn clean_discord_text(
+    raw: &str,
+    mention_names: &HashMap<u64, String>,
+    max_chars: usize,
+) -> Option<String> {
+    clean_discord_text_with_meta(raw, mention_names, max_chars).map(|c| c.text)
 }
 
 /// Normalize mixed English + Indonesian text into English-TTS-friendly phrasing.
@@ -294,5 +318,10 @@ mod tests {
             clean_discord_text("halo <@42> lihat https://example.com <:kekw:12345>", &mentions, 200),
             Some("halo Budi lihat kekw".to_string())
         );
+
+        let clipped = clean_discord_text_with_meta(&"a".repeat(520), &mentions, 500).unwrap();
+        assert!(clipped.truncated);
+        assert_eq!(clipped.original_chars, 520);
+        assert_eq!(clipped.text.chars().count(), 500);
     }
 }

@@ -3,9 +3,11 @@ use std::sync::Arc;
 
 use poise::serenity_prelude::{self as serenity, ChannelId, FullEvent, Guild, UserId};
 
+use crate::discord::cards;
 use crate::discord::voice::{join_vc, leave_vc, speak_in_guild, SpeakRequest};
 use crate::discord::Error;
 use crate::state::{strip_command_prefix, AppState};
+use crate::updates;
 
 /// Central Serenity handler for help controls, trigger-channel TTS and voice activity.
 pub async fn handle_event(
@@ -34,15 +36,22 @@ pub async fn handle_event(
     Ok(())
 }
 
-/// Find a voice channel with a non-bot user (preferring `preferred_user`'s VC if present).
+fn vc_allowed_in_list(allowed_vcs: &[u64], channel_id: ChannelId) -> bool {
+    allowed_vcs.is_empty() || allowed_vcs.contains(&channel_id.get())
+}
+
+/// Find an allowed voice channel with a non-bot user (preferring `preferred_user`'s VC if allowed).
 fn find_occupied_vc(
     guild: &Guild,
     bot_user_id: UserId,
     preferred_user: Option<UserId>,
+    allowed_vcs: &[u64],
 ) -> Option<ChannelId> {
     if let Some(uid) = preferred_user {
         if let Some(ch) = guild.voice_states.get(&uid).and_then(|vs| vs.channel_id) {
-            return Some(ch);
+            if vc_allowed_in_list(allowed_vcs, ch) {
+                return Some(ch);
+            }
         }
     }
 
@@ -50,19 +59,75 @@ fn find_occupied_vc(
         if vs.user_id == bot_user_id {
             return None;
         }
+        let ch = vs.channel_id?;
+        if !vc_allowed_in_list(allowed_vcs, ch) {
+            return None;
+        }
         let is_human = guild
             .members
             .get(&vs.user_id)
             .is_none_or(|m| !m.user.bot);
-        if is_human {
-            vs.channel_id
-        } else {
-            None
-        }
+        is_human.then_some(ch)
     })
 }
 
+async fn maybe_announce_update(ctx: &serenity::Context, state: &Arc<AppState>, guild_id: u64) {
+    {
+        let mut seen = state.announced_guilds_this_run.write().await;
+        if !seen.insert(guild_id) {
+            return;
+        }
+    }
+
+    let build_id = updates::current_build_id();
+    let target_channel = {
+        let guard = state.persisted.read().await;
+        let enabled = guard
+            .update_notices_enabled
+            .get(&guild_id)
+            .copied()
+            .unwrap_or(true);
+        if !enabled {
+            return;
+        }
+        if guard
+            .guild_announced_builds
+            .get(&guild_id)
+            .is_some_and(|v| v == &build_id)
+        {
+            return;
+        }
+        guard
+            .update_channels
+            .get(&guild_id)
+            .copied()
+            .or_else(|| guard.trigger_channels.get(&guild_id).copied())
+    };
+
+    let Some(channel_id) = target_channel else {
+        return;
+    };
+
+    match cards::send_update_notice(ctx, ChannelId::new(channel_id)).await {
+        Ok(()) => {
+            {
+                let mut guard = state.persisted.write().await;
+                guard.guild_announced_builds.insert(guild_id, build_id);
+            }
+            state.save_persisted().await;
+            tracing::info!("Sent update notice to channel {channel_id} in guild {guild_id}");
+        }
+        Err(err) => {
+            tracing::warn!(
+                "Failed to send update notice to channel {channel_id} in guild {guild_id}: {err}"
+            );
+        }
+    }
+}
+
 async fn on_guild_create(ctx: &serenity::Context, state: &Arc<AppState>, guild: &Guild) {
+    maybe_announce_update(ctx, state, guild.id.get()).await;
+
     if !state.is_auto_join_enabled(guild.id.get()).await {
         return;
     }
@@ -73,8 +138,9 @@ async fn on_guild_create(ctx: &serenity::Context, state: &Arc<AppState>, guild: 
         return;
     }
 
+    let allowed_vcs = state.allowed_vcs(guild.id.get()).await;
     let bot_user_id = ctx.cache.current_user().id;
-    if let Some(vc_id) = find_occupied_vc(guild, bot_user_id, None) {
+    if let Some(vc_id) = find_occupied_vc(guild, bot_user_id, None, &allowed_vcs) {
         tracing::info!(
             "Auto-joining VC {} in guild {} on startup (someone is inside)",
             vc_id.get(),
@@ -126,11 +192,12 @@ async fn on_message(ctx: &serenity::Context, state: &Arc<AppState>, msg: &sereni
         if !state.is_auto_join_enabled(guild_id.get()).await {
             return;
         }
+        let allowed_vcs = state.allowed_vcs(guild_id.get()).await;
         let bot_user_id = ctx.cache.current_user().id;
         let target_vc = ctx
             .cache
             .guild(guild_id)
-            .and_then(|g| find_occupied_vc(&g, bot_user_id, Some(msg.author.id)));
+            .and_then(|g| find_occupied_vc(&g, bot_user_id, Some(msg.author.id), &allowed_vcs));
         let Some(vc_id) = target_vc else {
             return;
         };
@@ -160,7 +227,7 @@ async fn on_message(ctx: &serenity::Context, state: &Arc<AppState>, msg: &sereni
         .as_deref()
         .unwrap_or(&msg.author.name);
 
-    if let Err(err) = speak_in_guild(
+    match speak_in_guild(
         ctx,
         state,
         SpeakRequest {
@@ -175,7 +242,22 @@ async fn on_message(ctx: &serenity::Context, state: &Arc<AppState>, msg: &sereni
     )
     .await
     {
-        tracing::warn!("Trigger TTS failed in guild {}: {err}", guild_id.get());
+        Ok(outcome) => {
+            if outcome.truncated {
+                let _ = msg
+                    .reply(
+                        ctx,
+                        format!(
+                            "Mrow~ Your message was **{}** chars (limit is **{}**), so I clipped the rest, nya~",
+                            outcome.original_chars, outcome.max_chars
+                        ),
+                    )
+                    .await;
+            }
+        }
+        Err(err) => {
+            tracing::warn!("Trigger TTS failed in guild {}: {err}", guild_id.get());
+        }
     }
 }
 
@@ -194,7 +276,7 @@ async fn on_voice_state_update(
 
     let bot_user_id = ctx.cache.current_user().id;
     let Some(call_lock) = manager.get(guild_id) else {
-        // Bot is not in a VC yet: auto-join when a human enters or switches into a VC.
+        // Bot is not in a VC yet: auto-join when a human enters or switches into an allowed VC.
         if new_state.user_id == bot_user_id
             || new_state.member.as_ref().is_some_and(|m| m.user.bot)
         {
@@ -205,6 +287,9 @@ async fn on_voice_state_update(
             return;
         };
         if old_ch == Some(target_vc) || !state.is_auto_join_enabled(guild_id.get()).await {
+            return;
+        }
+        if !state.is_vc_allowed(guild_id.get(), target_vc.get()).await {
             return;
         }
         tracing::info!(

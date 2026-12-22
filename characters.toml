@@ -448,6 +448,20 @@ provider = "fish"
 model_token = "f352d3c7182040d5854f4539d1e64598"
 fish_reference_id = "f352d3c7182040d5854f4539d1e64598"
 
+[characters.kiyo]
+display_name = "Korekiyo Shinguji"
+franchise = "Danganronpa"
+provider = "fish"
+model_token = "4ed214f6c26e4e09b35c749132aec34f"
+fish_reference_id = "4ed214f6c26e4e09b35c749132aec34f"
+
+[characters.kiibo]
+display_name = "K1-B0 (Kiibo)"
+franchise = "Danganronpa"
+provider = "fish"
+model_token = "b0c1f3d094bd48f4a7c6b4c5b437a1e4"
+fish_reference_id = "b0c1f3d094bd48f4a7c6b4c5b437a1e4"
+
 # --- Chiikawa ---
 
 [characters.chiikawa]
@@ -484,3 +498,81 @@ franchise = "Chiikawa"
 provider = "fish"
 model_token = "ce314e0917804ed7915394479a7a340c"
 fish_reference_id = "ce314e0917804ed7915394479a7a340c"
+
+# --- Portal ---
+
+[characters.glados]
+display_name = "GLaDOS"
+franchise = "Portal"
+provider = "fish"
+model_token = "ee885900b0874d12b1c3439d1e56cc95"
+fish_reference_id = "ee885900b0874d12b1c3439d1e56cc95"
+
+# --- My Hero Academia ---
+
+[characters.deku]
+display_name = "Izuku Midoriya (Deku)"
+franchise = "My Hero Academia"
+provider = "fish"
+model_token = "706938d2f5d54b1aa01c182cc23e6c1a"
+fish_reference_id = "706938d2f5d54b1aa01c182cc23e6c1a"
+
+[characters.bakugo]
+display_name = "Katsuki Bakugo"
+franchise = "My Hero Academia"
+provider = "fish"
+model_token = "c5c189e05ea44de3938508f7398ee02d"
+fish_reference_id = "c5c189e05ea44de3938508f7398ee02d"
+
+[characters.todoroki]
+display_name = "Shoto Todoroki"
+franchise = "My Hero Academia"
+provider = "fish"
+model_token = "d26a41158f8d4324bc8b7e13082fae42"
+fish_reference_id = "d26a41158f8d4324bc8b7e13082fae42"
+
+[characters.allmight]
+display_name = "All Might"
+franchise = "My Hero Academia"
+provider = "fish"
+model_token = "fed7d9345e0247ad9d93685e056fa29c"
+fish_reference_id = "fed7d9345e0247ad9d93685e056fa29c"
+
+[characters.uraraka]
+display_name = "Ochaco Uraraka"
+franchise = "My Hero Academia"
+provider = "fish"
+model_token = "f024f778ae7d411fbd17426594980ae4"
+fish_reference_id = "f024f778ae7d411fbd17426594980ae4"
+
+# --- Cartoons ---
+
+[characters.spongebob]
+display_name = "SpongeBob SquarePants"
+franchise = "Cartoons"
+provider = "fish"
+model_token = "0051da373e0a4ac282399909d1d31b69"
+fish_reference_id = "0051da373e0a4ac282399909d1d31b69"
+
+[characters.mickey]
+display_name = "Mickey Mouse"
+franchise = "Cartoons"
+provider = "fish"
+model_token = "5eeab11cdbde477387b40b6f730d0fbb"
+fish_reference_id = "5eeab11cdbde477387b40b6f730d0fbb"
+
+# --- Indonesian Figures ---
+
+[characters.prabowo]
+display_name = "Prabowo Subianto"
+franchise = "Indonesian Figures"
+provider = "fish"
+model_token = "b8d594e696694b499aa12e32d0c1b618"
+fish_reference_id = "b8d594e696694b499aa12e32d0c1b618"
+
+[characters.jokowi]
+display_name = "Joko Widodo (Jokowi)"
+franchise = "Indonesian Figures"
+provider = "fish"
+model_token = "c0c83f00b8f34f1b9bc2e644c3cf90be"
+fish_reference_id = "c0c83f00b8f34f1b9bc2e644c3cf90be"

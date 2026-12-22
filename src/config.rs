@@ -37,6 +37,12 @@ pub struct CharacterEntry {
     pub model_token: String,
     #[serde(default)]
     pub fish_reference_id: Option<String>,
+    /// Optional default playback volume multiplier (0.1..=2.0; defaults to 1.0).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub volume: Option<f32>,
+    /// Optional default Fish Audio speech speed multiplier (0.5..=2.0; defaults to 1.0).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub speed: Option<f32>,
 }
 
 fn default_franchise() -> String {
@@ -103,7 +109,7 @@ impl BotEnvConfig {
                 .unwrap_or_else(|| "cartman".to_string()),
             max_tts_chars: opt_env("MAX_TTS_CHARS")
                 .and_then(|v| v.parse().ok())
-                .unwrap_or(240),
+                .unwrap_or(500),
             user_cooldown_secs: opt_env("USER_COOLDOWN_SECS")
                 .and_then(|v| v.parse().ok())
                 .unwrap_or(3),

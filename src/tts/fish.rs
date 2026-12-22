@@ -24,6 +24,12 @@ pub struct FishAudioProvider {
 }
 
 #[derive(Serialize)]
+struct FishProsody {
+    #[serde(skip_serializing_if = "Option::is_none")]
+    speed: Option<f32>,
+}
+
+#[derive(Serialize)]
 struct FishTtsRequest<'a> {
     text: &'a str,
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -31,6 +37,8 @@ struct FishTtsRequest<'a> {
     format: &'a str,
     latency: &'a str,
     chunk_length: u32,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    prosody: Option<FishProsody>,
 }
 
 #[derive(Deserialize)]
@@ -131,7 +139,13 @@ impl FishAudioProvider {
         &self,
         reference_id: Option<&str>,
         text: &str,
+        speed: Option<f32>,
     ) -> Result<Response, TtsError> {
+        let prosody = speed
+            .map(|s| s.clamp(0.5, 2.0))
+            .filter(|&s| (s - 1.0).abs() > 0.01)
+            .map(|s| FishProsody { speed: Some(s) });
+
         // Use streaming WAV (44.1kHz 16-bit mono PCM) + balanced latency + 120-char chunks
         // so audio plays at TTFB without MP3 encode/decode overhead.
         let resp = self
@@ -145,6 +159,7 @@ impl FishAudioProvider {
                 format: "wav",
                 latency: "balanced",
                 chunk_length: 120,
+                prosody,
             })
             .send()
             .await?;
@@ -168,8 +183,9 @@ impl FishAudioProvider {
         &self,
         reference_id: Option<&str>,
         text: &str,
+        speed: Option<f32>,
     ) -> Result<Input, TtsError> {
-        let mut resp = self.send_tts_request(reference_id, text).await?;
+        let mut resp = self.send_tts_request(reference_id, text, speed).await?;
         let (mut writer, reader) = tokio::io::duplex(STREAM_BUFFER_BYTES);
 
         tokio::spawn(async move {
@@ -196,7 +212,7 @@ impl FishAudioProvider {
         reference_id: Option<&str>,
         text: &str,
     ) -> Result<Bytes, TtsError> {
-        let resp = self.send_tts_request(reference_id, text).await?;
+        let resp = self.send_tts_request(reference_id, text, None).await?;
         Ok(resp.bytes().await?)
     }
 }

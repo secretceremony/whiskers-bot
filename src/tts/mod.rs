@@ -63,6 +63,7 @@ impl TtsRouter {
         character: &CharacterEntry,
         raw_text: &str,
         normalized_text: &str,
+        speed: Option<f32>,
     ) -> Result<(Input, &'static str), TtsError> {
         let prefer_fish = character.provider.eq_ignore_ascii_case("fish")
             || (character.provider.eq_ignore_ascii_case("auto")
@@ -82,7 +83,7 @@ impl TtsRouter {
                             self.fish_default_reference_id.as_deref()
                         }
                     });
-                match fish.synthesize_stream_with_ref(ref_id, raw_text).await {
+                match fish.synthesize_stream_with_ref(ref_id, raw_text, speed).await {
                     Ok(input) => return Ok((input, "fish")),
                     Err(err) if !character.model_token.is_empty() => {
                         tracing::warn!("Fish Audio failed ({err}); falling back to FakeYou");
@@ -108,7 +109,7 @@ impl TtsRouter {
                         .fish_reference_id
                         .as_deref()
                         .or(self.fish_default_reference_id.as_deref());
-                    let input = fish.synthesize_stream_with_ref(ref_id, raw_text).await?;
+                    let input = fish.synthesize_stream_with_ref(ref_id, raw_text, speed).await?;
                     return Ok((input, "fish-fallback"));
                 }
                 Err(err)
