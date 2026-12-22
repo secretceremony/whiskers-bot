@@ -68,10 +68,14 @@ if [[ -f "${APP_DIR}/.env" ]]; then
   chmod 600 "${APP_DIR}/.env"
 fi
 
-echo "==> Installing systemd service..."
+echo "==> Installing systemd service & auto-update timer..."
+chmod +x "${SCRIPT_DIR}/auto-update.sh"
 cp "${SCRIPT_DIR}/whiskers.service" /etc/systemd/system/whiskers.service
+sed "s|__REPO_DIR__|${REPO_DIR}|g" "${SCRIPT_DIR}/whiskers-update.service" > /etc/systemd/system/whiskers-update.service
+cp "${SCRIPT_DIR}/whiskers-update.timer" /etc/systemd/system/whiskers-update.timer
 systemctl daemon-reload
 systemctl enable whiskers
+systemctl enable --now whiskers-update.timer
 
 if [[ -f "${APP_DIR}/.env" ]]; then
   systemctl restart whiskers

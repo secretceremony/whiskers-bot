@@ -18,34 +18,43 @@ Everything in `deploy/` is ready so your bot runs 24/7 on an Always Free Ubuntu 
 
 ---
 
-## Step 2 — Upload the Project & Run Setup (from your Mac)
+## Step 2 — Clone the Repo & Run Setup (from your VM)
 
-Replace `<VM_IP>` and `<SSH_KEY>` with your Oracle VM public IP and private key path:
+SSH into your Oracle VM and clone the repository so auto-pull updates work automatically:
 
 ```bash
-# 1. Copy the project (excluding macOS target/ artifacts) to the VM
-rsync -avz --exclude target --exclude .git --exclude .cargo/config.toml \
-  -e "ssh -i ~/Downloads/ssh-key.key" \
-  /Users/mac/Documents/Projects/sp-tts-bot/ ubuntu@<VM_IP>:~/sp-tts-bot/
+# On your local Mac: connect to your VM
+ssh -i ~/Downloads/ssh-key.key ubuntu@<VM_IP>
 
-# 2. SSH in and run the one-step setup script
-ssh -i ~/Downloads/ssh-key.key ubuntu@<VM_IP> "cd ~/sp-tts-bot && sudo bash deploy/setup-ubuntu.sh"
+# On the VM: clone the repo and run setup
+git clone https://github.com/secretceremony/whiskers-bot.git ~/whiskers-bot
+cd ~/whiskers-bot
+sudo bash deploy/setup-ubuntu.sh
 ```
 
-*(Tip: If you used the 1 GB AMD Micro VM and prefer not to compile on the VM, push this repo to a **private** GitHub repo—make sure `.env` stays ignored by `.gitignore`!—download the `sp-tts-bot-linux-x86_64` artifact from GitHub Actions, put it in `~/sp-tts-bot/sp-tts-bot`, and re-run `sudo bash deploy/setup-ubuntu.sh`.)*
+> **Note:** If you already uploaded the project earlier without `.git` (via `rsync --exclude .git`), clone `https://github.com/secretceremony/whiskers-bot.git` into `~/whiskers-bot`, copy your `.env` into `/opt/whiskers/.env`, and run `sudo bash ~/whiskers-bot/deploy/setup-ubuntu.sh`.
 
 ---
 
-## Step 3 — Verify & Manage
+## Step 3 — Verify, Logs & Auto-Pull Updates
 On the VM:
 ```bash
-# Check status & live logs
+# Check bot status & live logs
 sudo systemctl status whiskers
 sudo journalctl -u whiskers -f
 
-# Restart after editing /opt/whiskers/characters.toml or .env
+# Check auto-pull timer & updater logs (checks GitHub every 5 minutes)
+sudo systemctl list-timers whiskers-update.timer
+sudo journalctl -u whiskers-update -n 30 --no-pager
+
+# Trigger an immediate pull & rebuild manually anytime
+sudo systemctl start whiskers-update.service
+
+# Restart manually after editing /opt/whiskers/characters.toml or .env
 sudo systemctl restart whiskers
 ```
+
+`deploy/setup-ubuntu.sh` installs `whiskers-update.timer` ([deploy/whiskers-update.timer](whiskers-update.timer)) which runs [deploy/auto-update.sh](auto-update.sh) every 5 minutes: when `origin/main` has new commits, it pulls, rebuilds `sp-tts-bot` if Rust files changed, syncs `characters.toml` / `pronunciation.toml` (saving `.bak` copies), and restarts `whiskers` without touching `/opt/whiskers/.env` or `state.json`.
 
 ---
 
