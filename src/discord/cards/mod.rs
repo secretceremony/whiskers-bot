@@ -1,20 +1,26 @@
 //! Use Serenity's existing transport and gateway for native Discord V2 messages.
 mod help;
+mod interactive;
 mod response;
 #[cfg(test)]
 mod tests;
+
+use std::sync::atomic::Ordering;
+use std::sync::Arc;
 
 use super::Context;
 use crate::state::AppState;
 pub(super) use help::REPO_URL;
 use help::{render, Page, Theme, ID_PREFIX, OVERVIEW, PAGES};
+pub(super) use interactive::{
+    send_character_browser, send_search_picker, send_series_picker, send_update_notice,
+};
 use poise::serenity_prelude::{
     self as serenity, ComponentInteraction, ComponentInteractionDataKind as Kind,
     CreateInteractionResponse, CreateInteractionResponseMessage, UserId,
 };
-pub(super) use response::{character_catalog, rich, status, Status};
+pub(super) use response::{rich, status, Status};
 use serde_json::{json, Value};
-use std::sync::atomic::Ordering;
 
 const IS_COMPONENTS_V2: u32 = 1 << 15;
 
@@ -165,8 +171,11 @@ fn action(id: &str, kind: &Kind, actor: UserId) -> Option<Action> {
 pub(super) async fn handle(
     ctx: &serenity::Context,
     click: &ComponentInteraction,
-    state: &AppState,
+    state: &Arc<AppState>,
 ) -> Result<(), super::Error> {
+    if interactive::handle(ctx, click, state).await? {
+        return Ok(());
+    }
     let actor = click.user.id;
     match action(&click.data.custom_id, &click.data.kind, actor) {
         None => Ok(()),

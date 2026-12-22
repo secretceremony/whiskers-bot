@@ -3,8 +3,9 @@ mod discord;
 mod state;
 mod text;
 mod tts;
+mod updates;
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::path::PathBuf;
 use std::sync::Arc;
 
@@ -88,6 +89,8 @@ async fn main() {
         pronunciation: RwLock::new(pronunciation),
         persisted: RwLock::new(persisted),
         voice_catalog: RwLock::new(initial_voices),
+        search_sessions: RwLock::new(HashMap::new()),
+        announced_guilds_this_run: RwLock::new(HashSet::new()),
         last_speaker_by_guild: RwLock::new(HashMap::new()),
         user_last_tts: RwLock::new(HashMap::new()),
         tts: tts_router,

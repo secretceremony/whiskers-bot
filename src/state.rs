@@ -1,4 +1,4 @@
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::path::PathBuf;
 use std::sync::Arc;
 use std::time::{Duration, Instant};
@@ -6,11 +6,25 @@ use std::time::{Duration, Instant};
 use serde::{Deserialize, Serialize};
 use tokio::sync::RwLock;
 
-use crate::config::{BotEnvConfig, CharactersConfig, PronunciationConfig};
+use crate::config::{BotEnvConfig, CharacterEntry, CharactersConfig, PronunciationConfig};
 use crate::text::pronounce::PronounceMode;
 use crate::tts::{TtsRouter, VoiceInfo};
 
 const DEFAULT_PREFIXES: &[&str] = &["wk", "ww"];
+pub const API_VOICE_KEY: &str = "__api__";
+
+#[derive(Debug, Clone)]
+pub struct SearchResultChoice {
+    pub provider: String,
+    pub voice: VoiceInfo,
+}
+
+#[derive(Debug, Clone)]
+pub struct SearchSession {
+    pub query: String,
+    pub choices: Vec<SearchResultChoice>,
+    pub selected_idx: Option<usize>,
+}
 
 #[derive(Debug, Clone, Serialize, Deserialize, Default)]
 pub struct PersistedState {
@@ -23,18 +37,39 @@ pub struct PersistedState {
     /// User ID -> short spoken TTS nickname.
     #[serde(default)]
     pub user_nicknames: HashMap<u64, String>,
-    /// User ID -> chosen character key from characters.toml.
+    /// User ID -> chosen character key from characters.toml (or API_VOICE_KEY).
     #[serde(default)]
     pub user_characters: HashMap<u64, String>,
+    /// User ID -> directly equipped API voice when picked from /searchvoice.
+    #[serde(default)]
+    pub user_custom_voices: HashMap<u64, CharacterEntry>,
     /// User ID -> pronunciation mode ("auto", "indo", "raw").
     #[serde(default)]
     pub user_pronounce_modes: HashMap<u64, PronounceMode>,
     /// Guild ID -> whether Whiskers automatically joins a VC when someone is inside (defaults to true).
     #[serde(default)]
     pub auto_join: HashMap<u64, bool>,
+    /// Guild ID -> allowed voice channel IDs (empty = all voice channels allowed).
+    #[serde(default)]
+    pub allowed_voice_channels: HashMap<u64, Vec<u64>>,
     /// Guild ID -> custom command prefix (if None, accepts default `wk` and `ww`).
     #[serde(default)]
     pub guild_prefixes: HashMap<u64, String>,
+    /// Guild ID -> (character key -> playback volume multiplier, 0.1..=2.0).
+    #[serde(default)]
+    pub guild_character_volumes: HashMap<u64, HashMap<String, f32>>,
+    /// Guild ID -> (character key -> Fish Audio speed multiplier, 0.5..=2.0).
+    #[serde(default)]
+    pub guild_character_speeds: HashMap<u64, HashMap<String, f32>>,
+    /// Guild ID -> dedicated channel ID for bot update notices.
+    #[serde(default)]
+    pub update_channels: HashMap<u64, u64>,
+    /// Guild ID -> whether startup update notices are enabled (defaults to true when a channel is available).
+    #[serde(default)]
+    pub update_notices_enabled: HashMap<u64, bool>,
+    /// Guild ID -> last build ID announced in that guild.
+    #[serde(default)]
+    pub guild_announced_builds: HashMap<u64, String>,
 }
 
 /// Shared application state accessible from both Poise commands and Serenity events.
@@ -47,6 +82,8 @@ pub struct AppState {
     pub pronunciation: RwLock<PronunciationConfig>,
     pub persisted: RwLock<PersistedState>,
     pub voice_catalog: RwLock<Vec<VoiceInfo>>,
+    pub search_sessions: RwLock<HashMap<String, SearchSession>>,
+    pub announced_guilds_this_run: RwLock<HashSet<u64>>,
     pub last_speaker_by_guild: RwLock<HashMap<u64, u64>>,
     pub user_last_tts: RwLock<HashMap<u64, Instant>>,
     pub tts: Arc<TtsRouter>,
@@ -78,6 +115,58 @@ impl AppState {
             .get(&guild_id)
             .copied()
             .unwrap_or(true)
+    }
+
+    /// Return the list of restricted VCs for a guild (empty means all VCs are allowed).
+    pub async fn allowed_vcs(&self, guild_id: u64) -> Vec<u64> {
+        self.persisted
+            .read()
+            .await
+            .allowed_voice_channels
+            .get(&guild_id)
+            .cloned()
+            .unwrap_or_default()
+    }
+
+    /// Returns true if `channel_id` is allowed in `guild_id` (or if no restriction is set).
+    pub async fn is_vc_allowed(&self, guild_id: u64, channel_id: u64) -> bool {
+        let guard = self.persisted.read().await;
+        match guard.allowed_voice_channels.get(&guild_id) {
+            Some(list) if !list.is_empty() => list.contains(&channel_id),
+            _ => true,
+        }
+    }
+
+    /// Resolve effective `(volume, speed)` for a character in a guild.
+    pub async fn resolve_character_audio(
+        &self,
+        guild_id: Option<u64>,
+        char_key: &str,
+        entry: &CharacterEntry,
+    ) -> (f32, f32) {
+        let guard = self.persisted.read().await;
+        let volume = guild_id
+            .and_then(|g| guard.guild_character_volumes.get(&g))
+            .and_then(|m| m.get(char_key).copied())
+            .or(entry.volume)
+            .unwrap_or(1.0)
+            .clamp(0.05, 2.0);
+        let speed = guild_id
+            .and_then(|g| guard.guild_character_speeds.get(&g))
+            .and_then(|m| m.get(char_key).copied())
+            .or(entry.speed)
+            .unwrap_or(1.0)
+            .clamp(0.5, 2.0);
+        (volume, speed)
+    }
+
+    /// Store a `/searchvoice` session in memory, trimming old sessions to cap memory.
+    pub async fn save_search_session(&self, session_id: String, session: SearchSession) {
+        let mut guard = self.search_sessions.write().await;
+        if guard.len() >= 100 {
+            guard.clear();
+        }
+        guard.insert(session_id, session);
     }
 
     /// Return the custom guild prefix if set (None means default `wk` and `ww`).
@@ -151,6 +240,12 @@ impl AppState {
             .or_else(|| guild_id.and_then(|g| persisted.guild_default_character.get(&g).cloned()))
             .unwrap_or_else(|| self.env.default_character.clone());
 
+        if override_key.is_none() && key == API_VOICE_KEY {
+            if let Some(custom) = persisted.user_custom_voices.get(&user_id) {
+                return Some((API_VOICE_KEY.to_string(), custom.clone()));
+            }
+        }
+
         chars
             .characters
             .get(&key)
@@ -216,7 +311,9 @@ pub fn strip_command_prefix<'a>(
 
 #[cfg(test)]
 mod tests {
-    use super::strip_command_prefix;
+    use super::{strip_command_prefix, PersistedState};
+    use crate::config::{load_toml, CharacterEntry, CharactersConfig};
+    use std::path::Path;
 
     #[test]
     fn default_prefixes_match_with_boundary_and_ignore_wkwk() {
@@ -240,5 +337,48 @@ mod tests {
             Some(("!", "say hi"))
         );
         assert_eq!(strip_command_prefix(Some("!"), "wk help"), None);
+    }
+
+    #[test]
+    fn characters_toml_loads_all_requested_voices() {
+        let cfg: CharactersConfig = load_toml(Path::new("characters.toml")).unwrap();
+        for key in [
+            "kiyo",
+            "kiibo",
+            "glados",
+            "deku",
+            "bakugo",
+            "todoroki",
+            "allmight",
+            "uraraka",
+            "spongebob",
+            "mickey",
+            "prabowo",
+            "jokowi",
+            "usagi",
+        ] {
+            assert!(cfg.characters.contains_key(key), "missing character {key}");
+        }
+    }
+
+    #[test]
+    fn persisted_state_defaults_backward_compatibly() {
+        let state: PersistedState = serde_json::from_str("{}").unwrap();
+        assert!(state.allowed_voice_channels.is_empty());
+        assert!(state.guild_character_volumes.is_empty());
+        assert!(state.guild_character_speeds.is_empty());
+        assert!(state.update_channels.is_empty());
+
+        let entry = CharacterEntry {
+            display_name: "Test".into(),
+            franchise: "Test".into(),
+            provider: "fish".into(),
+            model_token: "abc".into(),
+            fish_reference_id: Some("abc".into()),
+            volume: Some(0.8),
+            speed: Some(1.2),
+        };
+        assert_eq!(entry.volume, Some(0.8));
+        assert_eq!(entry.speed, Some(1.2));
     }
 }

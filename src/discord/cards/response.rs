@@ -1,3 +1,4 @@
+#[cfg(test)]
 use std::collections::BTreeMap;
 
 use serde_json::{json, Value};
@@ -78,6 +79,7 @@ pub(super) fn chunks(mut rest: &str) -> Vec<&str> {
 
 // Pack complete fandom sections onto a page when possible. Split longer sections
 // between entries, and add separators only when two entries share a section.
+#[cfg(test)]
 pub(super) fn catalog_pages(groups: &BTreeMap<String, Vec<String>>) -> Vec<String> {
     fn push_section(pages: &mut Vec<String>, section: String) {
         if let Some(page) = pages.last_mut() {
@@ -161,19 +163,6 @@ pub(in crate::discord) async fn rich(
     visibility: Visibility,
 ) -> Result<(), Error> {
     rich_pages(ctx, title, chunks(body.as_ref()), visibility).await
-}
-
-pub(in crate::discord) async fn character_catalog(
-    ctx: Context<'_>,
-    groups: &BTreeMap<String, Vec<String>>,
-) -> Result<(), Error> {
-    rich_pages(
-        ctx,
-        "Whiskers' Voice Box",
-        catalog_pages(groups),
-        Visibility::Public,
-    )
-    .await
 }
 
 async fn rich_pages(

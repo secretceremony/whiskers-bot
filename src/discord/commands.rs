@@ -1,4 +1,4 @@
-use std::collections::{BTreeMap, HashMap};
+use std::collections::HashMap;
 use std::time::{SystemTime, UNIX_EPOCH};
 
 use poise::serenity_prelude::{self as serenity, ChannelId};
@@ -11,6 +11,7 @@ use crate::discord::cards::{
 };
 use crate::discord::voice::{join_vc, leave_vc, speak_in_guild, SpeakRequest};
 use crate::discord::{Context, Error};
+use crate::state::SearchResultChoice;
 use crate::text::pronounce::PronounceMode;
 
 struct PresetLine {
@@ -74,6 +75,21 @@ const PRESETS: &[PresetLine] = &[
         key: "yaha",
         character: "usagi",
         line: "Una! Yaha!",
+    },
+    PresetLine {
+        key: "cake",
+        character: "glados",
+        line: "The cake is a lie.",
+    },
+    PresetLine {
+        key: "plus_ultra",
+        character: "allmight",
+        line: "Go beyond! Plus Ultra!",
+    },
+    PresetLine {
+        key: "im_ready",
+        character: "spongebob",
+        line: "I'm ready! I'm ready!",
     },
 ];
 
@@ -156,13 +172,15 @@ fn build_help_text(prefix_hint: &str) -> String {
         2. Pick your voice with `/character` (type a fandom like `sekai`, `dmc`, `dangan`, `chiikawa`, `jojo`, `gravity`, `south park`).\n\
         3. Type in the trigger channel! Start with `//` to whisper silently without TTS.\n\n\
         **Voice & Character Commands:**\n\
-        • `/character <name>` (`char`) • `/characters [fandom]` (`chars`) • `/randomchar` (`random`)\n\
+        • `/character [name]` (`char`) • `/characters [fandom]` (`chars`) • `/randomchar` (`random`)\n\
+        • `/volume [percent] [char]` (`vol`) • `/speed [mult] [char]`\n\
         • `/setnickname [name]` (`nick`) — short name Whiskers announces for you\n\
         • `/say <text>` — speak once • `/sayas <char> <text>` — one-off voice • `/preset [key]` — catchphrases\n\
-        • `/searchvoice <query>` & `/addcharacter` — add any Fish Audio / FakeYou voice live!\n\
+        • `/searchvoice <query>` & `/addcharacter` — search & equip Fish Audio / FakeYou live!\n\
         • `/skip` • `/stop` • `/myinfo` (`whoami`)\n\n\
         **Setup & Indo/EN Pronunciation:**\n\
-        • `/join` • `/leave` • `/autojoin <true|false>` • `/setchannel` • `/clearchannel` • `/setprefix <prefix>`\n\
+        • `/join` • `/leave` • `/autojoin <true|false>` • `/allowvc` • `/removevc`\n\
+        • `/setchannel` • `/clearchannel` • `/setupdatechannel` • `/clearupdatechannel` • `/setprefix`\n\
         • `/pronounce <auto|indo|raw>` • `/dict <word> <phonetic>`\n\n\
         **Pro Tips:**\n\
         • Add Fish Audio emotion cues right in chat: `(laughing)`, `(angry)`, `(whispering)`, `(sighing)`!\n\
@@ -205,14 +223,27 @@ pub async fn myinfo(ctx: Context<'_>) -> Result<(), Error> {
         .unwrap_or(&ctx.author().name);
 
     let nick = ctx.data().resolve_nickname(user_id, fallback_name).await;
-    let char_info = ctx
+    let resolved_char = ctx
         .data()
         .resolve_character(guild_id, user_id, None)
-        .await
-        .map(|(k, e)| format!("**{}** (`{k}`, {})", e.display_name, e.franchise))
-        .unwrap_or_else(|| "None".to_string());
+        .await;
+    let char_info = match &resolved_char {
+        Some((k, e)) => {
+            let (vol, spd) = ctx
+                .data()
+                .resolve_character_audio(guild_id, k, e)
+                .await;
+            format!(
+                "**{}** (`{k}`, {}, vol `{}%`, speed `{spd:.2}x`)",
+                e.display_name,
+                e.franchise,
+                (vol * 100.0).round() as u32
+            )
+        }
+        None => "None".to_string(),
+    };
 
-    let (mode, trigger_ch, auto_join, prefix) = {
+    let (mode, trigger_ch, auto_join, prefix, allowed_vcs_str, update_ch_str) = {
         let persisted = ctx.data().persisted.read().await;
         let mode = persisted
             .user_pronounce_modes
@@ -229,7 +260,36 @@ pub async fn myinfo(ctx: Context<'_>) -> Result<(), Error> {
         let px = guild_id
             .and_then(|g| persisted.guild_prefixes.get(&g).cloned())
             .unwrap_or_else(|| "wk / ww (default)".to_string());
-        (mode, trigger, aj, px)
+        let vcs = guild_id
+            .and_then(|g| persisted.allowed_voice_channels.get(&g))
+            .filter(|v| !v.is_empty())
+            .map(|v| {
+                v.iter()
+                    .map(|id| format!("<#{id}>"))
+                    .collect::<Vec<_>>()
+                    .join(", ")
+            })
+            .unwrap_or_else(|| "Any VC".to_string());
+        let upd = match guild_id {
+            Some(g) => {
+                let enabled = persisted
+                    .update_notices_enabled
+                    .get(&g)
+                    .copied()
+                    .unwrap_or(true);
+                if !enabled {
+                    "Off (`/setupdatechannel`)".to_string()
+                } else if let Some(ch) = persisted.update_channels.get(&g) {
+                    format!("<#{ch}>")
+                } else if let Some(ch) = persisted.trigger_channels.get(&g) {
+                    format!("<#{ch}> (trigger channel)")
+                } else {
+                    "Not set (`/setupdatechannel`)".to_string()
+                }
+            }
+            None => "N/A".to_string(),
+        };
+        (mode, trigger, aj, px, vcs, upd)
     };
 
     cards::rich(
@@ -242,6 +302,8 @@ pub async fn myinfo(ctx: Context<'_>) -> Result<(), Error> {
         • **Pronunciation:** `{mode}`\n\n\
         **Server Settings**\n\
         • **Trigger Channel:** {trigger_ch}\n\
+        • **Allowed VCs:** {allowed_vcs_str}\n\
+        • **Update Notices:** {update_ch_str}\n\
         • **Auto-Join VC:** `{auto_join}` • **Prefix:** `{prefix}`"
         ),
         Ephemeral,
@@ -319,6 +381,20 @@ pub async fn join(ctx: Context<'_>) -> Result<(), Error> {
             .await?;
         return Ok(());
     };
+
+    if !ctx.data().is_vc_allowed(guild_id.get(), channel_id.get()).await {
+        let allowed = ctx.data().allowed_vcs(guild_id.get()).await;
+        let list = allowed
+            .iter()
+            .map(|id| format!("<#{id}>"))
+            .collect::<Vec<_>>()
+            .join(", ");
+        ctx.say(format!(
+            "Mrow~ I'm only allowed in selected voice channels right now: {list}. Use `/allowvc` if you want to add <#{channel_id}>, nya!"
+        ))
+        .await?;
+        return Ok(());
+    }
 
     match join_vc(ctx.serenity_context(), guild_id, channel_id).await {
         Ok(()) => {
@@ -434,16 +510,20 @@ pub async fn clearchannel(ctx: Context<'_>) -> Result<(), Error> {
     }
 }
 
-/// Pick your personal AI character voice (filter by name or fandom in autocomplete).
+/// Pick your personal AI character voice (or omit `name` for an interactive Series -> Character menu).
 #[poise::command(slash_command, prefix_command, guild_only, aliases("char"))]
 pub async fn character(
     ctx: Context<'_>,
-    #[description = "Character key or fandom search"]
+    #[description = "Character key or fandom search (leave empty for Series -> Character menu)"]
     #[autocomplete = "autocomplete_character"]
-    name: String,
+    name: Option<String>,
 ) -> Result<(), Error> {
+    let Some(raw_name) = name.map(|n| n.trim().to_string()).filter(|n| !n.is_empty()) else {
+        return cards::send_series_picker(ctx).await;
+    };
+
     ctx.defer().await?;
-    let lookup = name.trim().to_ascii_lowercase();
+    let lookup = raw_name.to_ascii_lowercase();
     let resolved = {
         let chars = ctx.data().characters.read().await;
         chars
@@ -462,7 +542,7 @@ pub async fn character(
 
     let Some((resolved_key, entry)) = resolved else {
         return cards::status(ctx, Status::Warning, format!(
-            "Mrow? I don't know `{name}` yet, nya! Check `/characters` to see who I can purr-tend to be~"
+            "Mrow? I don't know `{raw_name}` yet, nya! Check `/characters` to see who I can purr-tend to be~"
         ), Public).await;
     };
 
@@ -536,7 +616,7 @@ pub async fn randomchar(ctx: Context<'_>) -> Result<(), Error> {
     .await
 }
 
-/// List available characters grouped by fandom (optionally filter by fandom).
+/// Browse available characters in an interactive detailed card (optionally filter by fandom).
 #[poise::command(slash_command, prefix_command, aliases("chars"))]
 pub async fn characters(
     ctx: Context<'_>,
@@ -546,36 +626,10 @@ pub async fn characters(
     franchise: Option<String>,
 ) -> Result<(), Error> {
     let filter = franchise
-        .map(|f| f.trim().to_ascii_lowercase())
+        .map(|f| f.trim().to_string())
         .filter(|f| !f.is_empty());
 
-    let grouped: BTreeMap<String, Vec<String>> = {
-        let chars = ctx.data().characters.read().await;
-        let mut map: BTreeMap<String, Vec<String>> = BTreeMap::new();
-        for (key, entry) in &chars.characters {
-            if let Some(f) = &filter {
-                if !entry.franchise.to_ascii_lowercase().contains(f) {
-                    continue;
-                }
-            }
-            map.entry(entry.franchise.clone())
-                .or_default()
-                .push(format!("`{key}` ({})", entry.display_name));
-        }
-        map
-    };
-
-    if grouped.is_empty() {
-        return cards::status(
-            ctx,
-            Status::Warning,
-            "Mrow? No characters matched that filter in `characters.toml`~",
-            Public,
-        )
-        .await;
-    }
-
-    cards::character_catalog(ctx, &grouped).await
+    cards::send_character_browser(ctx, filter.as_deref()).await
 }
 
 /// Play a quick iconic catchphrase in VC (or list presets if omitted).
@@ -636,10 +690,18 @@ pub async fn preset(
     )
     .await
     {
-        Ok(backend) => {
+        Ok(outcome) => {
+            let clip_note = if outcome.truncated {
+                format!(
+                    "\n⚠️ Clipped from **{}** to **{}** chars.",
+                    outcome.original_chars, outcome.max_chars
+                )
+            } else {
+                String::new()
+            };
             ctx.say(format!(
-                "Purr~ Played `{}` as `{}` via `{backend}`, nya~!",
-                found.key, found.character
+                "Purr~ Played `{}` as `{}` via `{}`, nya~!{clip_note}",
+                found.key, found.character, outcome.backend
             ))
             .await?;
         }
@@ -651,11 +713,11 @@ pub async fn preset(
     Ok(())
 }
 
-/// Search Fish Audio (live) and FakeYou (cached) voice catalogs to add new characters.
+/// Search Fish Audio (live) and FakeYou (cached) voice catalogs and equip/save directly.
 #[poise::command(slash_command, prefix_command)]
 pub async fn searchvoice(
     ctx: Context<'_>,
-    #[description = "Search query (e.g. deku, spongebob, randy)"]
+    #[description = "Search query (e.g. deku, spongebob, prabowo)"]
     #[rest]
     query: String,
 ) -> Result<(), Error> {
@@ -663,36 +725,32 @@ pub async fn searchvoice(
     let trimmed = query.trim();
     let q = trimmed.to_ascii_lowercase();
 
-    let mut sections = Vec::new();
+    let mut choices = Vec::new();
 
     if let Ok(fish_hits) = crate::tts::fish::FishAudioProvider::search_models(trimmed, 6).await {
-        if !fish_hits.is_empty() {
-            let lines = fish_hits
-                .into_iter()
-                .map(|v| format!("• **{}** (`{}`) — `{}`", v.title, v.language, v.token))
-                .collect::<Vec<_>>()
-                .join("\n");
-            sections.push(format!("**Fish Audio (`provider = fish`):**\n{lines}"));
+        for v in fish_hits {
+            choices.push(SearchResultChoice {
+                provider: "fish".to_string(),
+                voice: v,
+            });
         }
     }
 
-    let fy_matches = {
+    {
         let catalog = ctx.data().voice_catalog.read().await;
-        catalog
+        for v in catalog
             .iter()
             .filter(|v| v.title.to_ascii_lowercase().contains(&q))
-            .take(5)
-            .map(|v| format!("• **{}** (`{}`) — `{}`", v.title, v.language, v.token))
-            .collect::<Vec<_>>()
-    };
-    if !fy_matches.is_empty() {
-        sections.push(format!(
-            "**FakeYou (`provider = fakeyou`):**\n{}",
-            fy_matches.join("\n")
-        ));
+            .take(4)
+        {
+            choices.push(SearchResultChoice {
+                provider: "fakeyou".to_string(),
+                voice: v.clone(),
+            });
+        }
     }
 
-    if sections.is_empty() {
+    if choices.is_empty() {
         cards::status(
             ctx,
             Status::Warning,
@@ -701,16 +759,7 @@ pub async fn searchvoice(
         )
         .await
     } else {
-        cards::rich(
-            ctx,
-            "Whiskers · Voice Search",
-            format!(
-                "{}\n\nPurr~ Use `/addcharacter` with a token to save one to my collar!",
-                sections.join("\n\n")
-            ),
-            Ephemeral,
-        )
-        .await
+        cards::send_search_picker(ctx, trimmed.to_string(), choices).await
     }
 }
 
@@ -755,6 +804,8 @@ pub async fn addcharacter(
         } else {
             None
         },
+        volume: None,
+        speed: None,
     };
 
     {
@@ -833,9 +884,20 @@ async fn speak_command_inner(
     )
     .await
     {
-        Ok(backend) => {
-            ctx.say(format!("Purr~ Queued your line via `{backend}`, nya~!"))
-                .await?;
+        Ok(outcome) => {
+            let clip_note = if outcome.truncated {
+                format!(
+                    "\n⚠️ Your message was **{}** chars (limit is **{}**), so I clipped the end, nya~",
+                    outcome.original_chars, outcome.max_chars
+                )
+            } else {
+                String::new()
+            };
+            ctx.say(format!(
+                "Purr~ Queued your line via `{}`, nya~!{clip_note}",
+                outcome.backend
+            ))
+            .await?;
         }
         Err(err) => {
             ctx.say(format!("Mrow... I couldn't say that, nya: {err}"))
@@ -989,6 +1051,379 @@ pub async fn autojoin(
     cards::status(ctx, Status::Success, message, Public).await
 }
 
+async fn resolve_target_character(
+    ctx: Context<'_>,
+    character: Option<String>,
+) -> Option<(String, CharacterEntry)> {
+    let guild_id = ctx.guild_id().map(|g| g.get());
+    let user_id = ctx.author().id.get();
+    if let Some(raw) = character.map(|c| c.trim().to_string()).filter(|c| !c.is_empty()) {
+        let lookup = raw.to_ascii_lowercase();
+        let chars = ctx.data().characters.read().await;
+        if let Some(entry) = chars.characters.get(&lookup) {
+            return Some((lookup, entry.clone()));
+        }
+        return chars
+            .characters
+            .iter()
+            .find(|(_, e)| e.display_name.eq_ignore_ascii_case(&lookup))
+            .map(|(k, e)| (k.clone(), e.clone()));
+    }
+    ctx.data().resolve_character(guild_id, user_id, None).await
+}
+
+/// View or adjust a character's playback volume (10-200%, or 0 to reset) for this server.
+#[poise::command(slash_command, prefix_command, guild_only, aliases("vol"))]
+pub async fn volume(
+    ctx: Context<'_>,
+    #[description = "Volume percent (10-200, or 0 to reset to default)"] percent: Option<u16>,
+    #[description = "Character key (defaults to your active character)"]
+    #[autocomplete = "autocomplete_character"]
+    character: Option<String>,
+) -> Result<(), Error> {
+    ctx.defer().await?;
+    let guild_id = ctx.guild_id().ok_or("Must be used in a server")?.get();
+    let Some((char_key, entry)) = resolve_target_character(ctx, character).await else {
+        return cards::status(
+            ctx,
+            Status::Warning,
+            "Mrow? I couldn't find that character, nya~",
+            Public,
+        )
+        .await;
+    };
+
+    let Some(pct) = percent else {
+        let (vol, spd) = ctx
+            .data()
+            .resolve_character_audio(Some(guild_id), &char_key, &entry)
+            .await;
+        return cards::status(
+            ctx,
+            Status::Success,
+            format!(
+                "**{}** (`{char_key}`) is currently at **{}%** volume and **{spd:.2}x** speed in this server~",
+                entry.display_name,
+                (vol * 100.0).round() as u32
+            ),
+            Public,
+        )
+        .await;
+    };
+
+    if pct == 0 {
+        {
+            let mut persisted = ctx.data().persisted.write().await;
+            if let Some(map) = persisted.guild_character_volumes.get_mut(&guild_id) {
+                map.remove(&char_key);
+            }
+        }
+        ctx.data().save_persisted().await;
+        let (vol, _) = ctx
+            .data()
+            .resolve_character_audio(Some(guild_id), &char_key, &entry)
+            .await;
+        return cards::status(
+            ctx,
+            Status::Success,
+            format!(
+                "Reset **{}** (`{char_key}`) back to default volume (**{}%**), nya~",
+                entry.display_name,
+                (vol * 100.0).round() as u32
+            ),
+            Public,
+        )
+        .await;
+    }
+
+    if !(10..=200).contains(&pct) {
+        return cards::status(
+            ctx,
+            Status::Error,
+            "Nya! Pick a volume between **10** and **200** percent (or **0** to reset)~",
+            Public,
+        )
+        .await;
+    }
+
+    let mult = pct as f32 / 100.0;
+    {
+        let mut persisted = ctx.data().persisted.write().await;
+        persisted
+            .guild_character_volumes
+            .entry(guild_id)
+            .or_default()
+            .insert(char_key.clone(), mult);
+    }
+    ctx.data().save_persisted().await;
+
+    cards::status(
+        ctx,
+        Status::Success,
+        format!(
+            "Purr~ Set **{}** (`{char_key}`) volume to **{pct}%** in this server, nya~!",
+            entry.display_name
+        ),
+        Public,
+    )
+    .await
+}
+
+/// View or adjust a character's Fish Audio speech speed (0.5-2.0, or 0 to reset) for this server.
+#[poise::command(slash_command, prefix_command, guild_only)]
+pub async fn speed(
+    ctx: Context<'_>,
+    #[description = "Speed multiplier (0.5-2.0, or 0 to reset; applies to Fish Audio)"]
+    multiplier: Option<f32>,
+    #[description = "Character key (defaults to your active character)"]
+    #[autocomplete = "autocomplete_character"]
+    character: Option<String>,
+) -> Result<(), Error> {
+    ctx.defer().await?;
+    let guild_id = ctx.guild_id().ok_or("Must be used in a server")?.get();
+    let Some((char_key, entry)) = resolve_target_character(ctx, character).await else {
+        return cards::status(
+            ctx,
+            Status::Warning,
+            "Mrow? I couldn't find that character, nya~",
+            Public,
+        )
+        .await;
+    };
+
+    let Some(spd) = multiplier else {
+        let (vol, current_spd) = ctx
+            .data()
+            .resolve_character_audio(Some(guild_id), &char_key, &entry)
+            .await;
+        return cards::status(
+            ctx,
+            Status::Success,
+            format!(
+                "**{}** (`{char_key}`) is currently at **{current_spd:.2}x** speed and **{}%** volume (Fish Audio voices support custom speed)~",
+                entry.display_name,
+                (vol * 100.0).round() as u32
+            ),
+            Public,
+        )
+        .await;
+    };
+
+    if spd == 0.0 {
+        {
+            let mut persisted = ctx.data().persisted.write().await;
+            if let Some(map) = persisted.guild_character_speeds.get_mut(&guild_id) {
+                map.remove(&char_key);
+            }
+        }
+        ctx.data().save_persisted().await;
+        let (_, default_spd) = ctx
+            .data()
+            .resolve_character_audio(Some(guild_id), &char_key, &entry)
+            .await;
+        return cards::status(
+            ctx,
+            Status::Success,
+            format!(
+                "Reset **{}** (`{char_key}`) back to default speed (**{default_spd:.2}x**), nya~",
+                entry.display_name
+            ),
+            Public,
+        )
+        .await;
+    }
+
+    if !spd.is_finite() || !(0.5..=2.0).contains(&spd) {
+        return cards::status(
+            ctx,
+            Status::Error,
+            "Nya! Pick a speed between **0.5** and **2.0** (or **0** to reset)~",
+            Public,
+        )
+        .await;
+    }
+
+    {
+        let mut persisted = ctx.data().persisted.write().await;
+        persisted
+            .guild_character_speeds
+            .entry(guild_id)
+            .or_default()
+            .insert(char_key.clone(), spd);
+    }
+    ctx.data().save_persisted().await;
+
+    cards::status(
+        ctx,
+        Status::Success,
+        format!(
+            "Purr~ Set **{}** (`{char_key}`) speech speed to **{spd:.2}x** (Fish Audio), nya~!",
+            entry.display_name
+        ),
+        Public,
+    )
+    .await
+}
+
+/// Restrict Whiskers to join only selected voice channel(s) (defaults to your current VC).
+#[poise::command(slash_command, prefix_command, guild_only)]
+pub async fn allowvc(
+    ctx: Context<'_>,
+    #[description = "Voice channel to allow (defaults to your current VC)"]
+    #[channel_types("Voice", "Stage")]
+    channel: Option<serenity::GuildChannel>,
+) -> Result<(), Error> {
+    ctx.defer().await?;
+    let guild_id = ctx.guild_id().ok_or("Must be used in a server")?.get();
+
+    let target_vc = match channel {
+        Some(ch) => Some(ch.id),
+        None => {
+            let guild = ctx.guild().ok_or("Guild not cached")?;
+            guild
+                .voice_states
+                .get(&ctx.author().id)
+                .and_then(|vs| vs.channel_id)
+        }
+    };
+
+    let Some(vc_id) = target_vc else {
+        let current = ctx.data().allowed_vcs(guild_id).await;
+        let msg = if current.is_empty() {
+            "Currently I can join **any** voice channel! Hop into a VC or pass a channel to `/allowvc #vc` to restrict me, nya~".to_string()
+        } else {
+            let list = current
+                .iter()
+                .map(|id| format!("<#{id}>"))
+                .collect::<Vec<_>>()
+                .join(", ");
+            format!("Allowed voice channels right now: {list}. Pass a channel or join a VC to add another~")
+        };
+        return cards::status(ctx, Status::Warning, msg, Public).await;
+    };
+
+    let list = {
+        let mut persisted = ctx.data().persisted.write().await;
+        let entry = persisted.allowed_voice_channels.entry(guild_id).or_default();
+        if !entry.contains(&vc_id.get()) {
+            entry.push(vc_id.get());
+        }
+        entry
+            .iter()
+            .map(|id| format!("<#{id}>"))
+            .collect::<Vec<_>>()
+            .join(", ")
+    };
+    ctx.data().save_persisted().await;
+
+    cards::status(
+        ctx,
+        Status::Success,
+        format!("Gotcha, nya~! Whiskers will only join selected VCs now: {list}"),
+        Public,
+    )
+    .await
+}
+
+/// Remove a VC from the allowed list, or clear all restrictions so Whiskers can join any VC.
+#[poise::command(slash_command, prefix_command, guild_only)]
+pub async fn removevc(
+    ctx: Context<'_>,
+    #[description = "Voice channel to remove (leave empty to allow ALL VCs again)"]
+    #[channel_types("Voice", "Stage")]
+    channel: Option<serenity::GuildChannel>,
+) -> Result<(), Error> {
+    ctx.defer().await?;
+    let guild_id = ctx.guild_id().ok_or("Must be used in a server")?.get();
+
+    let message = {
+        let mut persisted = ctx.data().persisted.write().await;
+        match channel {
+            Some(ch) => {
+                let mut removed = false;
+                let mut remaining_str = String::new();
+                if let Some(list) = persisted.allowed_voice_channels.get_mut(&guild_id) {
+                    let before = list.len();
+                    list.retain(|&id| id != ch.id.get());
+                    removed = list.len() != before;
+                    if list.is_empty() {
+                        persisted.allowed_voice_channels.remove(&guild_id);
+                    } else {
+                        remaining_str = list
+                            .iter()
+                            .map(|id| format!("<#{id}>"))
+                            .collect::<Vec<_>>()
+                            .join(", ");
+                    }
+                }
+                if !removed {
+                    format!("<#{}> wasn't in the allowed VC list anyway, nya~", ch.id)
+                } else if remaining_str.is_empty() {
+                    format!("Removed <#{}> — no restrictions left, so I can join **any** VC again, nya~!", ch.id)
+                } else {
+                    format!("Removed <#{}>! Remaining allowed VCs: {remaining_str}", ch.id)
+                }
+            }
+            None => {
+                persisted.allowed_voice_channels.remove(&guild_id);
+                "Cleared all VC restrictions! Whiskers can join **any** voice channel again, nya~!"
+                    .to_string()
+            }
+        }
+    };
+    ctx.data().save_persisted().await;
+
+    cards::status(ctx, Status::Success, message, Public).await
+}
+
+/// Set the text channel where Whiskers posts update notices on new builds.
+#[poise::command(slash_command, prefix_command, guild_only)]
+pub async fn setupdatechannel(
+    ctx: Context<'_>,
+    #[description = "Channel for update notices (defaults to current channel)"]
+    channel: Option<serenity::GuildChannel>,
+) -> Result<(), Error> {
+    ctx.defer().await?;
+    let guild_id = ctx.guild_id().ok_or("Must be used in a server")?.get();
+    let target = channel.map(|c| c.id).unwrap_or_else(|| ctx.channel_id());
+
+    {
+        let mut persisted = ctx.data().persisted.write().await;
+        persisted.update_channels.insert(guild_id, target.get());
+        persisted.update_notices_enabled.insert(guild_id, true);
+    }
+    ctx.data().save_persisted().await;
+
+    cards::status(
+        ctx,
+        Status::Success,
+        format!("Purr~! I'll post update notices in <#{target}> whenever Whiskers gets updated, nya~"),
+        Public,
+    )
+    .await
+}
+
+/// Turn off automatic bot update notices for this server.
+#[poise::command(slash_command, prefix_command, guild_only)]
+pub async fn clearupdatechannel(ctx: Context<'_>) -> Result<(), Error> {
+    ctx.defer().await?;
+    let guild_id = ctx.guild_id().ok_or("Must be used in a server")?.get();
+    {
+        let mut persisted = ctx.data().persisted.write().await;
+        persisted.update_channels.remove(&guild_id);
+        persisted.update_notices_enabled.insert(guild_id, false);
+    }
+    ctx.data().save_persisted().await;
+
+    cards::status(
+        ctx,
+        Status::Success,
+        "Okay, nya~ Automatic update notices are **OFF** for this server.",
+        Public,
+    )
+    .await
+}
+
 pub fn all_commands() -> Vec<poise::Command<std::sync::Arc<crate::state::AppState>, Error>> {
     vec![
         help(),
@@ -997,12 +1432,18 @@ pub fn all_commands() -> Vec<poise::Command<std::sync::Arc<crate::state::AppStat
         join(),
         leave(),
         autojoin(),
+        allowvc(),
+        removevc(),
         setnickname(),
         setchannel(),
         clearchannel(),
+        setupdatechannel(),
+        clearupdatechannel(),
         character(),
         characters(),
         randomchar(),
+        volume(),
+        speed(),
         preset(),
         searchvoice(),
         addcharacter(),
